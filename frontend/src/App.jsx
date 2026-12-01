@@ -22,11 +22,17 @@ import DuffelIntegration from "./pages/admin/DuffelIntegration";
 import UserLayout from "./layouts/UserLayout";
 import UserDashboard from "./pages/user/UserDashboard";
 
+// Các trang chức năng khách hàng
+import FlightSearch from "./pages/user/FlightSearch";
+import Booking from "./pages/user/Booking";
+import Payment from "./pages/user/Payment";
+import MyBookings from "./pages/user/MyBookings";
+import ETicket from "./pages/user/ETicket";
+import UserProfile from "./pages/user/UserProfile";
+
 import "./App.css";
 
-// ==========================================
-// BAO VE ROUTE ADMIN
-// ==========================================
+// BẢO VỆ ROUTE ADMIN
 function ProtectedAdminRoute({ children }) {
   const token = sessionStorage.getItem("admin_token");
 
@@ -37,9 +43,7 @@ function ProtectedAdminRoute({ children }) {
   return children;
 }
 
-// ==========================================
-// BAO VE ROUTE KHACH HANG
-// ==========================================
+// BẢO VỆ ROUTE KHÁCH HÀNG
 function ProtectedCustomerRoute({ children }) {
   const token = sessionStorage.getItem("customer_token");
 
@@ -50,37 +54,21 @@ function ProtectedCustomerRoute({ children }) {
   return children;
 }
 
-// ==========================================
-// APP
-// ==========================================
 function App() {
   return (
     <BrowserRouter>
       <Routes>
-
-        {/* ==================================
-            TRANG KHACH HANG
-        ================================== */}
+        {/* TRANG CHỦ */}
         <Route path="/" element={<Home />} />
 
-        <Route
-          path="/flights"
-          element={<FlightResults />}
-        />
+        {/* KẾT QUẢ TÌM CHUYẾN BAY CÔNG KHAI */}
+        <Route path="/flights" element={<FlightResults />} />
 
-        <Route
-          path="/login"
-          element={<CustomerLogin />}
-        />
+        {/* ĐĂNG NHẬP / ĐĂNG KÝ KHÁCH HÀNG */}
+        <Route path="/login" element={<CustomerLogin />} />
+        <Route path="/register" element={<CustomerRegister />} />
 
-        <Route
-          path="/register"
-          element={<CustomerRegister />}
-        />
-
-        {/* ==================================
-            KHU VUC KHACH HANG
-        ================================== */}
+        {/* KHU VỰC KHÁCH HÀNG */}
         <Route
           path="/user"
           element={
@@ -94,23 +82,19 @@ function App() {
             element={<Navigate to="/user/dashboard" replace />}
           />
 
-          <Route
-            path="dashboard"
-            element={<UserDashboard />}
-          />
+          <Route path="dashboard" element={<UserDashboard />} />
+          <Route path="flights" element={<FlightSearch />} />
+          <Route path="booking" element={<Booking />} />
+          <Route path="payment" element={<Payment />} />
+          <Route path="bookings" element={<MyBookings />} />
+          <Route path="tickets" element={<ETicket />} />
+          <Route path="profile" element={<UserProfile />} />
         </Route>
 
-        {/* ==================================
-            DANG NHAP ADMIN
-        ================================== */}
-        <Route
-          path="/admin/login"
-          element={<AdminLogin />}
-        />
+        {/* ĐĂNG NHẬP ADMIN */}
+        <Route path="/admin/login" element={<AdminLogin />} />
 
-        {/* ==================================
-            DASHBOARD ADMIN
-        ================================== */}
+        {/* DASHBOARD ADMIN */}
         <Route
           path="/admin/dashboard"
           element={
@@ -120,9 +104,7 @@ function App() {
           }
         />
 
-        {/* ==================================
-            1. QUAN LY DAT VE
-        ================================== */}
+        {/* QUẢN LÝ ĐẶT VÉ */}
         <Route
           path="/admin/bookings"
           element={
@@ -132,9 +114,7 @@ function App() {
           }
         />
 
-        {/* ==================================
-            2. QUAN LY KHACH HANG
-        ================================== */}
+        {/* QUẢN LÝ KHÁCH HÀNG */}
         <Route
           path="/admin/customers"
           element={
@@ -144,9 +124,7 @@ function App() {
           }
         />
 
-        {/* ==================================
-            3. QUAN LY THANH TOAN
-        ================================== */}
+        {/* QUẢN LÝ THANH TOÁN */}
         <Route
           path="/admin/payments"
           element={
@@ -156,9 +134,7 @@ function App() {
           }
         />
 
-        {/* ==================================
-            4. TRA CUU CHUYEN BAY
-        ================================== */}
+        {/* TRA CỨU CHUYẾN BAY */}
         <Route
           path="/admin/flights"
           element={
@@ -168,9 +144,7 @@ function App() {
           }
         />
 
-        {/* ==================================
-            5. TICH HOP DUFFEL API
-        ================================== */}
+        {/* TÍCH HỢP DUFFEL */}
         <Route
           path="/admin/integrations"
           element={
@@ -180,14 +154,8 @@ function App() {
           }
         />
 
-        {/* ==================================
-            DUONG DAN KHONG TON TAI
-        ================================== */}
-        <Route
-          path="*"
-          element={<Navigate to="/" replace />}
-        />
-
+        {/* ROUTE KHÔNG TỒN TẠI */}
+        <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>
   );

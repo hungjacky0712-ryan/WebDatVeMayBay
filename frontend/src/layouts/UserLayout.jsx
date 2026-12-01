@@ -1,4 +1,3 @@
-
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useState, useMemo } from "react";
 import "./UserLayout.css";
@@ -8,6 +7,7 @@ const menuItems = [
     path: "/user/dashboard",
     icon: "⌂",
     label: "Tổng quan",
+    end: true,
   },
   {
     path: "/user/flights",
@@ -18,31 +18,26 @@ const menuItems = [
     path: "/user/booking",
     icon: "▣",
     label: "Đặt vé máy bay",
-    developing: true,
   },
   {
     path: "/user/payment",
     icon: "▤",
     label: "Thanh toán",
-    developing: true,
   },
   {
     path: "/user/bookings",
     icon: "▥",
     label: "Lịch sử đặt vé",
-    developing: true,
   },
   {
     path: "/user/tickets",
     icon: "▧",
     label: "Vé điện tử",
-    developing: true,
   },
   {
     path: "/user/profile",
     icon: "♙",
     label: "Thông tin cá nhân",
-    developing: true,
   },
 ];
 
@@ -50,7 +45,6 @@ export default function UserLayout() {
   const navigate = useNavigate();
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
-  // Lấy thông tin khách hàng từ sessionStorage
   const customer = useMemo(() => {
     try {
       return JSON.parse(
@@ -61,7 +55,6 @@ export default function UserLayout() {
     }
   }, []);
 
-  // Xác định tên hiển thị
   const customerName =
     customer.HoTen ||
     customer.hoTen ||
@@ -70,17 +63,12 @@ export default function UserLayout() {
     customer.tenDangNhap ||
     "Khách hàng";
 
-  // Lấy chữ cái đầu làm avatar
-  const avatarText = customerName
-    .trim()
-    .charAt(0)
-    .toUpperCase() || "U";
+  const avatarText =
+    customerName.trim().charAt(0).toUpperCase() || "U";
 
-  // Đăng xuất khách hàng
   const handleLogout = () => {
     sessionStorage.removeItem("customer_token");
     sessionStorage.removeItem("customer_user");
-
     navigate("/login", { replace: true });
   };
 
@@ -108,10 +96,9 @@ export default function UserLayout() {
             <NavLink
               key={item.path}
               to={item.path}
+              end={item.end}
               className={({ isActive }) =>
-                `user-nav-link ${isActive ? "active" : ""} ${
-                  item.developing ? "developing" : ""
-                }`
+                `user-nav-link ${isActive ? "active" : ""}`
               }
               onClick={() => setSidebarOpen(false)}
             >
@@ -122,12 +109,6 @@ export default function UserLayout() {
               <span className="user-nav-label">
                 {item.label}
               </span>
-
-              {item.developing && (
-                <span className="user-nav-badge">
-                  Sắp có
-                </span>
-              )}
             </NavLink>
           ))}
         </nav>
@@ -154,7 +135,6 @@ export default function UserLayout() {
 
       {/* MAIN CONTENT */}
       <div className="user-main">
-        {/* HEADER */}
         <header className="user-header">
           <button
             className="user-menu-toggle"
@@ -166,9 +146,7 @@ export default function UserLayout() {
 
           <div className="user-header-title">
             <strong>Khu vực khách hàng</strong>
-            <span>
-              Quản lý hành trình bay của bạn
-            </span>
+            <span>Quản lý hành trình bay của bạn</span>
           </div>
 
           <div className="user-header-account">
@@ -188,7 +166,6 @@ export default function UserLayout() {
           <Outlet />
         </main>
 
-        {/* FOOTER */}
         <footer className="user-footer">
           © 2026 DVMB Air - Hệ thống đặt vé máy bay
         </footer>

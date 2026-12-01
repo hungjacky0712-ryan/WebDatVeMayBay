@@ -15,7 +15,7 @@ use App\Http\Controllers\Api\Shared\DuffelFlightController;
 
 use App\Http\Controllers\Api\User\ChuyenBayController;
 use App\Http\Controllers\Api\User\UserProfileController;
-
+use App\Http\Controllers\Api\User\UserBookingController;
 use App\Http\Middleware\AdminOnly;
 
 
@@ -142,6 +142,17 @@ Route::middleware('auth:sanctum')->group(function () {
             UserProfileController::class,
             'update'
         ]);
+        // Lịch sử đặt vé của khách hàng
+Route::get('/bookings', [
+    UserBookingController::class,
+    'bookings'
+]);
+
+// Vé điện tử của khách hàng
+Route::get('/tickets', [
+    UserBookingController::class,
+    'tickets'
+]);
 
     });
 
