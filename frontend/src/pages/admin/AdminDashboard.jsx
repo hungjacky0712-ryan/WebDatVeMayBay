@@ -6,32 +6,46 @@ function AdminDashboard() {
 
   const menuItems = [
     {
-      title: "Quản lý sân bay",
-      description: "Thêm, sửa, xóa và xem danh sách sân bay.",
-      icon: "✈",
+      title: "Tổng quan",
+      description: "Theo dõi tình hình hoạt động của hệ thống DVMB AIR.",
+      icon: "📊",
       color: "blue",
-      path: "/admin/sanbay",
+      path: "/admin/dashboard",
     },
     {
-      title: "Quản lý máy bay",
-      description: "Quản lý thông tin và danh sách máy bay.",
-      icon: "🛫",
+      title: "Quản lý đặt vé",
+      description: "Theo dõi danh sách đơn đặt vé và thông tin hành trình.",
+      icon: "🎫",
       color: "green",
-      path: "/admin/maybay",
-    },
-    {
-      title: "Quản lý chuyến bay",
-      description: "Theo dõi và quản lý các chuyến bay.",
-      icon: "🗺",
-      color: "purple",
-      path: "/admin/chuyenbay",
+      path: "/admin/bookings",
     },
     {
       title: "Quản lý khách hàng",
-      description: "Xem và quản lý thông tin khách hàng.",
+      description: "Quản lý tài khoản và thông tin khách hàng.",
       icon: "👥",
       color: "orange",
-      path: "/admin/hanhkhach",
+      path: "/admin/customers",
+    },
+    {
+      title: "Quản lý thanh toán",
+      description: "Theo dõi giao dịch và trạng thái thanh toán.",
+      icon: "💳",
+      color: "purple",
+      path: "/admin/payments",
+    },
+    {
+      title: "Tra cứu chuyến bay",
+      description: "Tra cứu thông tin chuyến bay và giá vé từ Duffel API.",
+      icon: "✈️",
+      color: "blue",
+      path: "/admin/flights",
+    },
+    {
+      title: "Tích hợp Duffel API",
+      description: "Theo dõi kết nối và trạng thái tích hợp Duffel API.",
+      icon: "🔌",
+      color: "green",
+      path: "/admin/integrations",
     },
   ];
 
@@ -54,8 +68,15 @@ function AdminDashboard() {
 
         <div className="dashboard-header-actions">
           <span className="admin-badge">QUẢN TRỊ VIÊN</span>
-          <button onClick={() => navigate("/")}>Trang chủ</button>
-          <button className="dashboard-logout" onClick={handleLogout}>
+
+          <button onClick={() => navigate("/")}>
+            Trang chủ
+          </button>
+
+          <button
+            className="dashboard-logout"
+            onClick={handleLogout}
+          >
             Đăng xuất
           </button>
         </div>
@@ -64,33 +85,44 @@ function AdminDashboard() {
       <main className="dashboard-main">
         <div className="dashboard-welcome">
           <div>
-            <span className="dashboard-eyebrow">ADMIN CONTROL PANEL</span>
+            <span className="dashboard-eyebrow">
+              ADMIN CONTROL PANEL
+            </span>
+
             <h1>Bảng điều khiển</h1>
+
             <p>
-              Chào mừng bạn đến với hệ thống quản lý đặt vé máy bay DVMB AIR.
-              Hãy chọn chức năng cần quản lý.
+              Chào mừng bạn đến với hệ thống quản trị đặt vé máy bay
+              DVMB AIR. Chọn phân hệ cần quản lý bên dưới.
             </p>
           </div>
         </div>
 
         <div className="dashboard-section-title">
           <div>
-            <h2>Chức năng quản lý</h2>
-            <p>Truy cập nhanh các phân hệ của hệ thống</p>
+            <h2>Chức năng quản trị</h2>
+            <p>
+              Quản lý hoạt động website đặt vé máy bay và tích hợp API.
+            </p>
           </div>
         </div>
 
         <div className="dashboard-grid">
           {menuItems.map((item) => (
-            <article className={`dashboard-card ${item.color}`} key={item.title}>
-              <div className="dashboard-card-icon">{item.icon}</div>
+            <article
+              className={`dashboard-card ${item.color}`}
+              key={item.title}
+            >
+              <div className="dashboard-card-icon">
+                {item.icon}
+              </div>
+
               <h3>{item.title}</h3>
+
               <p>{item.description}</p>
-              <button
-                disabled={!item.path}
-                onClick={() => item.path && navigate(item.path)}
-              >
-                {item.path ? "Truy cập chức năng →" : "Đang phát triển"}
+
+              <button onClick={() => navigate(item.path)}>
+                Truy cập chức năng →
               </button>
             </article>
           ))}
@@ -98,7 +130,7 @@ function AdminDashboard() {
       </main>
 
       <footer className="dashboard-footer">
-        © 2026 DVMB AIR - Hệ thống quản lý đặt vé máy bay
+        © 2026 DVMB AIR - Hệ thống đặt vé máy bay
       </footer>
     </div>
   );
