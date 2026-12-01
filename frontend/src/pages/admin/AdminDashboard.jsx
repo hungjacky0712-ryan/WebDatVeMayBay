@@ -6,43 +6,36 @@ function AdminDashboard() {
 
   const menuItems = [
     {
-      title: "Tổng quan",
-      description: "Theo dõi tình hình hoạt động của hệ thống DVMB AIR.",
-      icon: "📊",
-      color: "blue",
-      path: "/admin/dashboard",
-    },
-    {
       title: "Quản lý đặt vé",
-      description: "Theo dõi danh sách đơn đặt vé và thông tin hành trình.",
+      description: "Theo dõi danh sách đơn đặt vé, khách hàng và hành trình.",
       icon: "🎫",
       color: "green",
       path: "/admin/bookings",
     },
     {
       title: "Quản lý khách hàng",
-      description: "Quản lý tài khoản và thông tin khách hàng.",
+      description: "Tra cứu tài khoản và quản lý trạng thái khách hàng.",
       icon: "👥",
       color: "orange",
       path: "/admin/customers",
     },
     {
       title: "Quản lý thanh toán",
-      description: "Theo dõi giao dịch và trạng thái thanh toán.",
+      description: "Theo dõi giao dịch, phương thức và trạng thái thanh toán.",
       icon: "💳",
       color: "purple",
       path: "/admin/payments",
     },
     {
       title: "Tra cứu chuyến bay",
-      description: "Tra cứu thông tin chuyến bay và giá vé từ Duffel API.",
+      description: "Tìm kiếm chuyến bay và giá vé thông qua Duffel API.",
       icon: "✈️",
       color: "blue",
       path: "/admin/flights",
     },
     {
       title: "Tích hợp Duffel API",
-      description: "Theo dõi kết nối và trạng thái tích hợp Duffel API.",
+      description: "Xem thông tin cấu hình và quy trình tích hợp nhà cung cấp.",
       icon: "🔌",
       color: "green",
       path: "/admin/integrations",
@@ -60,6 +53,7 @@ function AdminDashboard() {
       <header className="dashboard-header">
         <div className="dashboard-brand">
           <span className="dashboard-logo">✈</span>
+
           <div>
             <h2>DVMB AIR</h2>
             <p>ADMINISTRATION SYSTEM</p>
@@ -69,11 +63,15 @@ function AdminDashboard() {
         <div className="dashboard-header-actions">
           <span className="admin-badge">QUẢN TRỊ VIÊN</span>
 
-          <button onClick={() => navigate("/")}>
+          <button
+            type="button"
+            onClick={() => navigate("/")}
+          >
             Trang chủ
           </button>
 
           <button
+            type="button"
             className="dashboard-logout"
             onClick={handleLogout}
           >
@@ -89,20 +87,21 @@ function AdminDashboard() {
               ADMIN CONTROL PANEL
             </span>
 
-            <h1>Bảng điều khiển</h1>
+            <h1>Hệ thống quản trị DVMB AIR</h1>
 
             <p>
-              Chào mừng bạn đến với hệ thống quản trị đặt vé máy bay
-              DVMB AIR. Chọn phân hệ cần quản lý bên dưới.
+              Quản lý hoạt động đặt vé máy bay, khách hàng,
+              thanh toán và dữ liệu chuyến bay.
+              Chọn phân hệ cần sử dụng bên dưới.
             </p>
           </div>
         </div>
 
         <div className="dashboard-section-title">
           <div>
-            <h2>Chức năng quản trị</h2>
+            <h2>Các phân hệ quản trị</h2>
             <p>
-              Quản lý hoạt động website đặt vé máy bay và tích hợp API.
+              Năm phân hệ phục vụ quản lý và vận hành hệ thống.
             </p>
           </div>
         </div>
@@ -111,7 +110,7 @@ function AdminDashboard() {
           {menuItems.map((item) => (
             <article
               className={`dashboard-card ${item.color}`}
-              key={item.title}
+              key={item.path}
             >
               <div className="dashboard-card-icon">
                 {item.icon}
@@ -121,7 +120,10 @@ function AdminDashboard() {
 
               <p>{item.description}</p>
 
-              <button onClick={() => navigate(item.path)}>
+              <button
+                type="button"
+                onClick={() => navigate(item.path)}
+              >
                 Truy cập chức năng →
               </button>
             </article>

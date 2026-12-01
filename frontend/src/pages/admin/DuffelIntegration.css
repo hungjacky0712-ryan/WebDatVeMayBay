@@ -1,0 +1,25 @@
+.duffel-page{padding:28px;background:#f3f6fb;min-height:100%;color:#172b4d}
+.duffel-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}
+.duffel-heading span{font-size:11px;font-weight:800;letter-spacing:1.2px;color:#087ee5}
+.duffel-heading h1{font-size:26px;color:#123b70;margin:7px 0}
+.duffel-heading p{color:#718096;margin:0}
+.duffel-logo{font-size:16px;font-weight:900;letter-spacing:2px;color:#087ee5;background:#e5f1ff;padding:13px 17px;border-radius:9px}
+.duffel-hero{display:flex;align-items:center;gap:18px;padding:24px;background:linear-gradient(110deg,#123b70,#087ee5);border-radius:14px;color:#fff;margin-bottom:18px}
+.duffel-hero-icon{width:58px;height:58px;display:grid;place-items:center;background:#ffffff24;border:1px solid #ffffff55;border-radius:13px;font-size:28px;font-weight:900}
+.duffel-hero h2{font-size:20px;margin:0 0 6px}
+.duffel-hero p{font-size:13px;color:#e3efff;margin:0 0 10px}
+.duffel-mode{display:inline-block;padding:5px 9px;border-radius:20px;background:#ffffff24;font-size:11px;font-weight:700}
+.duffel-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px;margin-bottom:18px}
+.duffel-card,.duffel-panel{background:#fff;border:1px solid #e4eaf2;border-radius:12px;padding:19px}
+.duffel-card-label{display:block;color:#718096;font-size:12px;margin-bottom:10px}
+.duffel-card strong{font-size:15px;color:#123b70;overflow-wrap:anywhere}
+.duffel-card p{font-size:12px;color:#718096;margin:8px 0 0}
+.duffel-panel{margin-bottom:16px}
+.duffel-panel h2{font-size:17px;color:#123b70;margin:0 0 15px}
+.duffel-check-row{display:flex;justify-content:space-between;gap:15px;padding:13px 0;border-bottom:1px solid #edf1f6;font-size:13px}
+.duffel-check-row span{color:#526783}
+.duffel-check-row b{font-size:12px;color:#087ee5;text-align:right}
+.duffel-security{margin:15px 0 0;padding:12px;background:#fff8e8;color:#86601c;border-radius:8px;font-size:12px;line-height:1.6}
+.duffel-panel>p{font-size:13px;color:#718096;line-height:1.7}
+.duffel-panel>button{border:0;background:#087ee5;color:white;border-radius:8px;padding:11px 16px;font-weight:700;cursor:pointer}
+@media(max-width:760px){.duffel-page{padding:16px}.duffel-heading{align-items:flex-start;flex-direction:column;gap:12px}.duffel-grid{grid-template-columns:1fr}.duffel-check-row{flex-direction:column;gap:6px}.duffel-check-row b{text-align:left}}

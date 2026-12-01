@@ -3,7 +3,6 @@
   Routes,
   Route,
   Navigate,
-  useNavigate,
 } from "react-router-dom";
 
 import Home from "./pages/Home";
@@ -14,12 +13,20 @@ import CustomerRegister from "./pages/CustomerRegister";
 
 import AdminLogin from "./pages/admin/AdminLogin";
 import AdminDashboard from "./pages/admin/AdminDashboard";
+import BookingManagement from "./pages/admin/BookingManagement";
+import CustomerManagement from "./pages/admin/CustomerManagement";
+import PaymentManagement from "./pages/admin/PaymentManagement";
+import FlightLookup from "./pages/admin/FlightLookup";
+import DuffelIntegration from "./pages/admin/DuffelIntegration";
 
 import UserLayout from "./layouts/UserLayout";
 import UserDashboard from "./pages/user/UserDashboard";
 
 import "./App.css";
 
+// ==========================================
+// BAO VE ROUTE ADMIN
+// ==========================================
 function ProtectedAdminRoute({ children }) {
   const token = sessionStorage.getItem("admin_token");
 
@@ -30,6 +37,9 @@ function ProtectedAdminRoute({ children }) {
   return children;
 }
 
+// ==========================================
+// BAO VE ROUTE KHACH HANG
+// ==========================================
 function ProtectedCustomerRoute({ children }) {
   const token = sessionStorage.getItem("customer_token");
 
@@ -40,108 +50,37 @@ function ProtectedCustomerRoute({ children }) {
   return children;
 }
 
-// Trang khung cho các phân hệ Admin chưa triển khai nghiệp vụ
-function AdminComingSoon({ title, description }) {
-  const navigate = useNavigate();
-
-  return (
-    <div
-      style={{
-        minHeight: "100vh",
-        background: "#f3f6fb",
-        padding: "40px 20px",
-        fontFamily: "Arial, sans-serif",
-      }}
-    >
-      <div
-        style={{
-          maxWidth: "1000px",
-          margin: "0 auto",
-          background: "#ffffff",
-          borderRadius: "16px",
-          padding: "32px",
-          boxShadow: "0 4px 20px rgba(23, 43, 77, 0.08)",
-        }}
-      >
-        <div
-          style={{
-            color: "#087ee5",
-            fontWeight: "700",
-            fontSize: "14px",
-            marginBottom: "12px",
-          }}
-        >
-          DVMB AIR - ADMINISTRATION
-        </div>
-
-        <h1
-          style={{
-            color: "#172b4d",
-            fontSize: "28px",
-            marginBottom: "12px",
-          }}
-        >
-          {title}
-        </h1>
-
-        <p
-          style={{
-            color: "#64748b",
-            lineHeight: "1.7",
-            marginBottom: "28px",
-          }}
-        >
-          {description}
-        </p>
-
-        <div
-          style={{
-            background: "#f3f6fb",
-            borderRadius: "12px",
-            padding: "24px",
-            marginBottom: "24px",
-          }}
-        >
-          <h3 style={{ color: "#172b4d", marginTop: 0 }}>
-            Phân hệ đang được chuẩn bị
-          </h3>
-
-          <p style={{ color: "#64748b", marginBottom: 0 }}>
-            Khu vực này đã được thiết lập trong hệ thống quản trị.
-            Chức năng nghiệp vụ sẽ được triển khai trong các bước tiếp theo.
-          </p>
-        </div>
-
-        <button
-          onClick={() => navigate("/admin/dashboard")}
-          style={{
-            border: "none",
-            background: "#087ee5",
-            color: "#ffffff",
-            padding: "12px 22px",
-            borderRadius: "8px",
-            cursor: "pointer",
-            fontWeight: "600",
-          }}
-        >
-          ← Quay lại Dashboard
-        </button>
-      </div>
-    </div>
-  );
-}
-
+// ==========================================
+// APP
+// ==========================================
 function App() {
   return (
     <BrowserRouter>
       <Routes>
-        {/* Trang khách hàng */}
-        <Route path="/" element={<Home />} />
-        <Route path="/flights" element={<FlightResults />} />
-        <Route path="/login" element={<CustomerLogin />} />
-        <Route path="/register" element={<CustomerRegister />} />
 
-        {/* Khu vực khách hàng đã đăng nhập */}
+        {/* ==================================
+            TRANG KHACH HANG
+        ================================== */}
+        <Route path="/" element={<Home />} />
+
+        <Route
+          path="/flights"
+          element={<FlightResults />}
+        />
+
+        <Route
+          path="/login"
+          element={<CustomerLogin />}
+        />
+
+        <Route
+          path="/register"
+          element={<CustomerRegister />}
+        />
+
+        {/* ==================================
+            KHU VUC KHACH HANG
+        ================================== */}
         <Route
           path="/user"
           element={
@@ -155,16 +94,23 @@ function App() {
             element={<Navigate to="/user/dashboard" replace />}
           />
 
-          <Route path="dashboard" element={<UserDashboard />} />
+          <Route
+            path="dashboard"
+            element={<UserDashboard />}
+          />
         </Route>
 
-        {/* Đăng nhập Admin */}
+        {/* ==================================
+            DANG NHAP ADMIN
+        ================================== */}
         <Route
           path="/admin/login"
           element={<AdminLogin />}
         />
 
-        {/* Dashboard Admin */}
+        {/* ==================================
+            DASHBOARD ADMIN
+        ================================== */}
         <Route
           path="/admin/dashboard"
           element={
@@ -174,76 +120,74 @@ function App() {
           }
         />
 
-        {/* 2. Quản lý đặt vé */}
+        {/* ==================================
+            1. QUAN LY DAT VE
+        ================================== */}
         <Route
           path="/admin/bookings"
           element={
             <ProtectedAdminRoute>
-              <AdminComingSoon
-                title="Quản lý đặt vé"
-                description="Quản lý đơn đặt vé, hành trình, thông tin đặt chỗ và trạng thái vé."
-              />
+              <BookingManagement />
             </ProtectedAdminRoute>
           }
         />
 
-        {/* 3. Quản lý khách hàng */}
+        {/* ==================================
+            2. QUAN LY KHACH HANG
+        ================================== */}
         <Route
           path="/admin/customers"
           element={
             <ProtectedAdminRoute>
-              <AdminComingSoon
-                title="Quản lý khách hàng"
-                description="Quản lý tài khoản, thông tin và trạng thái khách hàng."
-              />
+              <CustomerManagement />
             </ProtectedAdminRoute>
           }
         />
 
-        {/* 4. Quản lý thanh toán */}
+        {/* ==================================
+            3. QUAN LY THANH TOAN
+        ================================== */}
         <Route
           path="/admin/payments"
           element={
             <ProtectedAdminRoute>
-              <AdminComingSoon
-                title="Quản lý thanh toán"
-                description="Theo dõi giao dịch, phương thức thanh toán và trạng thái thanh toán."
-              />
+              <PaymentManagement />
             </ProtectedAdminRoute>
           }
         />
 
-        {/* 5. Tra cứu chuyến bay */}
+        {/* ==================================
+            4. TRA CUU CHUYEN BAY
+        ================================== */}
         <Route
           path="/admin/flights"
           element={
             <ProtectedAdminRoute>
-              <AdminComingSoon
-                title="Tra cứu chuyến bay"
-                description="Khu vực tra cứu thông tin chuyến bay và Offer được cung cấp bởi Duffel API. Không quản lý chuyến bay thủ công."
-              />
+              <FlightLookup />
             </ProtectedAdminRoute>
           }
         />
 
-        {/* 6. Tích hợp Duffel API */}
+        {/* ==================================
+            5. TICH HOP DUFFEL API
+        ================================== */}
         <Route
           path="/admin/integrations"
           element={
             <ProtectedAdminRoute>
-              <AdminComingSoon
-                title="Tích hợp Duffel API"
-                description="Khu vực theo dõi trạng thái kết nối và cấu hình tích hợp Duffel API."
-              />
+              <DuffelIntegration />
             </ProtectedAdminRoute>
           }
         />
 
-        {/* Đường dẫn không tồn tại */}
+        {/* ==================================
+            DUONG DAN KHONG TON TAI
+        ================================== */}
         <Route
           path="*"
           element={<Navigate to="/" replace />}
         />
+
       </Routes>
     </BrowserRouter>
   );

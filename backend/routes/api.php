@@ -1,16 +1,16 @@
-
 <?php
 
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\DB;
-
-use App\Http\Controllers\Api\AuthController;
-use App\Http\Controllers\Api\SanBayController;
-use App\Http\Controllers\Api\MayBayController;
-use App\Http\Controllers\Api\ChuyenBayController;
-use App\Http\Controllers\Api\HanhKhachController;
-use App\Http\Controllers\Api\DuffelFlightController;
-
+use App\Http\Controllers\Api\Admin\DatVeController;
+use App\Http\Controllers\Api\Shared\AuthController;
+use App\Http\Controllers\Api\Shared\SanBayController;
+use App\Http\Controllers\Api\Shared\MayBayController;
+use App\Http\Controllers\Api\User\ChuyenBayController;
+use App\Http\Controllers\Api\Admin\HanhKhachController;
+use App\Http\Controllers\Api\Shared\DuffelFlightController;
+use App\Http\Controllers\Api\Admin\CustomerManagementController;
+use App\Http\Controllers\Api\Admin\PaymentManagementController;
 use App\Http\Middleware\AdminOnly;
 
 
@@ -109,7 +109,21 @@ Route::middleware('auth:sanctum')->group(function () {
         // ---------------------------------------------
         // CRUD SAN BAY
         // ---------------------------------------------
+// QUAN LY KHACH HANG
+Route::prefix('admin/customers')->group(function () {
+    Route::get('/', [CustomerManagementController::class, 'index']);
+    Route::get('/{id}', [CustomerManagementController::class, 'show']);
+    Route::patch('/{id}/status', [
+        CustomerManagementController::class,
+        'updateStatus'
+    ]);
+});
 
+// QUAN LY THANH TOAN
+Route::prefix('admin/payments')->group(function () {
+    Route::get('/', [PaymentManagementController::class, 'index']);
+    Route::get('/{id}', [PaymentManagementController::class, 'show']);
+});
         Route::post('/sanbay', [SanBayController::class, 'store']);
 
         Route::put('/sanbay/{sanbay}', [SanBayController::class, 'update']);
@@ -136,13 +150,9 @@ Route::middleware('auth:sanctum')->group(function () {
         // CRUD CHUYEN BAY
         // ---------------------------------------------
 
-        Route::post('/chuyenbay', [ChuyenBayController::class, 'store']);
 
-        Route::put('/chuyenbay/{id}', [ChuyenBayController::class, 'update']);
 
-        Route::patch('/chuyenbay/{id}', [ChuyenBayController::class, 'update']);
 
-        Route::delete('/chuyenbay/{id}', [ChuyenBayController::class, 'destroy']);
 
 
         // ---------------------------------------------
@@ -181,6 +191,13 @@ Route::middleware('auth:sanctum')->group(function () {
             ]);
 
         });
+        // ---------------------------------------------
+// QUAN LY DAT VE
+// ---------------------------------------------
+
+Route::get('/datve', [DatVeController::class, 'index']);
+
+Route::get('/datve/{id}', [DatVeController::class, 'show']);
 
 
         // ---------------------------------------------

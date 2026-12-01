@@ -1,0 +1,41 @@
+.flight-lookup{padding:28px;background:#f3f6fb;min-height:100%;color:#172b4d}
+.flight-lookup-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:24px}
+.flight-lookup-heading span{font-size:11px;font-weight:800;letter-spacing:1.2px;color:#087ee5}
+.flight-lookup-heading h1{font-size:26px;color:#123b70;margin:7px 0}
+.flight-lookup-heading p{color:#718096;margin:0}
+.flight-provider{background:#e5f1ff;color:#087ee5;border-radius:8px;padding:10px 13px;font-size:12px;font-weight:800;letter-spacing:1px}
+.flight-search-form,.flight-results{background:#fff;border:1px solid #e4eaf2;border-radius:13px;padding:20px;margin-bottom:20px}
+.flight-form-grid{display:grid;grid-template-columns:repeat(5,minmax(130px,1fr));gap:13px}
+.flight-form-grid label{display:flex;flex-direction:column;gap:7px;font-size:12px;font-weight:700;color:#526783}
+.flight-form-grid input,.flight-form-grid select{width:100%;min-width:0;padding:11px;border:1px solid #dce4ef;border-radius:8px;color:#172b4d;background:#fff;outline-color:#087ee5}
+.flight-search-button{margin-top:18px;padding:12px 22px;border:0;border-radius:8px;background:#087ee5;color:#fff;font-weight:750;cursor:pointer}
+.flight-search-button:disabled{opacity:.6;cursor:wait}
+.flight-alert{padding:12px 15px;margin-bottom:14px;border-radius:8px;background:#e7f7ef;color:#16834c;font-size:13px}
+.flight-alert-error{background:#fff0ed;color:#a7352a}
+.flight-results-head{display:flex;justify-content:space-between;align-items:center;margin-bottom:16px}
+.flight-results-head h2{font-size:18px;margin:0 0 5px}
+.flight-results-head p{font-size:12px;color:#718096;margin:0}
+.flight-empty{text-align:center;padding:40px 15px;color:#718096;background:#f8fafd;border-radius:9px;font-size:13px}
+.flight-result-card{border:1px solid #e4eaf2;border-radius:11px;padding:17px;margin-top:12px}
+.flight-result-top{display:flex;justify-content:space-between;gap:10px;font-size:13px}
+.flight-result-top strong{color:#123b70}.flight-result-top span{color:#718096}
+.flight-route{display:grid;grid-template-columns:1fr 1fr 1fr;align-items:center;gap:15px;padding:22px 0}
+.flight-route>div:not(.flight-route-middle){display:flex;flex-direction:column;gap:6px}
+.flight-route>div:last-child{text-align:right}
+.flight-route strong{font-size:20px;color:#123b70}
+.flight-route span,.flight-route small{font-size:12px;color:#718096}
+.flight-route-middle{text-align:center}
+.flight-route-middle>div{height:2px;background:#b8cbe0;margin:8px 0;position:relative}
+.flight-route-middle>div:after{content:"";position:absolute;right:0;top:-4px;border-left:7px solid #087ee5;border-top:5px solid transparent;border-bottom:5px solid transparent}
+.flight-segments{border-top:1px solid #edf1f6;padding-top:12px;font-size:12px;color:#526783}
+.flight-segments summary{cursor:pointer;font-weight:700}
+.flight-segment{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:10px 0;border-bottom:1px dashed #e4eaf2}
+.flight-segment small{color:#718096}
+.flight-result-bottom{display:flex;justify-content:space-between;align-items:center;border-top:1px solid #edf1f6;padding-top:13px;margin-top:12px}
+.flight-result-bottom span{font-size:12px;color:#718096}
+.flight-result-bottom strong{font-size:19px;color:#087ee5}
+.flight-fares{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}
+.flight-fares div{display:flex;gap:10px;background:#f3f6fb;padding:9px 12px;border-radius:8px;font-size:12px}
+.flight-fares strong{color:#123b70}
+@media(max-width:950px){.flight-form-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:600px){.flight-lookup{padding:16px}.flight-lookup-heading{align-items:flex-start;flex-direction:column;gap:12px}.flight-form-grid{grid-template-columns:1fr}.flight-route{gap:7px}.flight-route strong{font-size:16px}.flight-route span{font-size:10px}.flight-result-bottom strong{font-size:16px}}

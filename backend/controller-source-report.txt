@@ -1,0 +1,1867 @@
+﻿BAO CAO ROUTE VA CONTROLLER - DVMB AIR
+
+========================================
+FILE: .\routes\api.php
+========================================
+<?php
+
+use Illuminate\Support\Facades\Route;
+use Illuminate\Support\Facades\DB;
+use App\Http\Controllers\Api\DatVeController;
+use App\Http\Controllers\Api\AuthController;
+use App\Http\Controllers\Api\SanBayController;
+use App\Http\Controllers\Api\MayBayController;
+use App\Http\Controllers\Api\ChuyenBayController;
+use App\Http\Controllers\Api\HanhKhachController;
+use App\Http\Controllers\Api\DuffelFlightController;
+
+use App\Http\Middleware\AdminOnly;
+
+
+// =====================================================
+// 1. DANG NHAP ADMIN
+// =====================================================
+
+Route::post('/login', [AuthController::class, 'login'])
+    ->middleware('throttle:5,1');
+
+
+// =====================================================
+// 2. DANG KY VA DANG NHAP KHACH HANG
+// =====================================================
+
+Route::post('/register', [AuthController::class, 'register'])
+    ->middleware('throttle:5,1');
+
+Route::post('/customer/login', [AuthController::class, 'customerLogin'])
+    ->middleware('throttle:5,1');
+
+
+// =====================================================
+// 3. API CONG KHAI - SAN BAY
+// =====================================================
+
+Route::get('/sanbay', [SanBayController::class, 'index']);
+
+Route::get('/sanbay/{sanbay}', [SanBayController::class, 'show']);
+
+
+// =====================================================
+// 4. API CONG KHAI - MAY BAY
+// =====================================================
+
+Route::get('/maybay', [MayBayController::class, 'index']);
+
+Route::get('/maybay/{id}', [MayBayController::class, 'show']);
+
+
+// =====================================================
+// 5. API CONG KHAI - HANG HANG KHONG
+// =====================================================
+
+Route::get('/hanghangkhong', function () {
+
+    return response()->json([
+        'success' => true,
+        'data' => DB::table('HangHangKhong')
+            ->orderBy('MaHang')
+            ->get()
+    ]);
+
+});
+
+
+// =====================================================
+// 6. API CONG KHAI - CHUYEN BAY DATABASE
+// =====================================================
+
+Route::get('/chuyenbay', [ChuyenBayController::class, 'index']);
+
+Route::get('/chuyenbay/{id}', [ChuyenBayController::class, 'show']);
+
+
+// =====================================================
+// 7. API CONG KHAI - DUFFEL FLIGHT API
+// =====================================================
+
+Route::post('/duffel/flights/search', [
+    DuffelFlightController::class,
+    'search'
+]);
+
+
+// =====================================================
+// 8. CAC API YEU CAU DANG NHAP SANCTUM
+// =====================================================
+
+Route::middleware('auth:sanctum')->group(function () {
+
+    // -------------------------------------------------
+    // DANG XUAT
+    // -------------------------------------------------
+
+    Route::post('/logout', [AuthController::class, 'logout']);
+
+
+    // =================================================
+    // 9. CAC API CHI DANH CHO QUAN TRI VIEN
+    // =================================================
+
+    Route::middleware(AdminOnly::class)->group(function () {
+
+
+        // ---------------------------------------------
+        // CRUD SAN BAY
+        // ---------------------------------------------
+
+        Route::post('/sanbay', [SanBayController::class, 'store']);
+
+        Route::put('/sanbay/{sanbay}', [SanBayController::class, 'update']);
+
+        Route::patch('/sanbay/{sanbay}', [SanBayController::class, 'update']);
+
+        Route::delete('/sanbay/{sanbay}', [SanBayController::class, 'destroy']);
+
+
+        // ---------------------------------------------
+        // CRUD MAY BAY
+        // ---------------------------------------------
+
+        Route::post('/maybay', [MayBayController::class, 'store']);
+
+        Route::put('/maybay/{id}', [MayBayController::class, 'update']);
+
+        Route::patch('/maybay/{id}', [MayBayController::class, 'update']);
+
+        Route::delete('/maybay/{id}', [MayBayController::class, 'destroy']);
+
+
+        // ---------------------------------------------
+        // CRUD CHUYEN BAY
+        // ---------------------------------------------
+
+        Route::post('/chuyenbay', [ChuyenBayController::class, 'store']);
+
+        Route::put('/chuyenbay/{id}', [ChuyenBayController::class, 'update']);
+
+        Route::patch('/chuyenbay/{id}', [ChuyenBayController::class, 'update']);
+
+        Route::delete('/chuyenbay/{id}', [ChuyenBayController::class, 'destroy']);
+
+
+        // ---------------------------------------------
+        // QUAN LY HANH KHACH
+        // ---------------------------------------------
+
+        Route::get('/hanhkhach', [HanhKhachController::class, 'index']);
+
+        Route::get('/hanhkhach/{id}', [HanhKhachController::class, 'show']);
+
+        Route::post('/hanhkhach', [HanhKhachController::class, 'store']);
+
+        Route::put('/hanhkhach/{id}', [HanhKhachController::class, 'update']);
+
+        Route::delete('/hanhkhach/{id}', [HanhKhachController::class, 'destroy']);
+
+
+        // ---------------------------------------------
+        // KIEM TRA DATABASE
+        // ---------------------------------------------
+
+        Route::get('/test-db', function () {
+
+            $database = DB::connection()->getDatabaseName();
+
+            $tables = DB::select("
+                SELECT TABLE_NAME
+                FROM INFORMATION_SCHEMA.TABLES
+                WHERE TABLE_TYPE = 'BASE TABLE'
+            ");
+
+            return response()->json([
+                'success' => true,
+                'database' => $database,
+                'total_tables' => count($tables),
+            ]);
+
+        });
+        // ---------------------------------------------
+// QUAN LY DAT VE
+// ---------------------------------------------
+
+Route::get('/datve', [DatVeController::class, 'index']);
+
+Route::get('/datve/{id}', [DatVeController::class, 'show']);
+
+
+        // ---------------------------------------------
+        // DANH SACH BANG DATABASE
+        // ---------------------------------------------
+
+        Route::get('/tables', function () {
+
+            $tables = DB::select("
+                SELECT TABLE_NAME
+                FROM INFORMATION_SCHEMA.TABLES
+                WHERE TABLE_TYPE = 'BASE TABLE'
+                ORDER BY TABLE_NAME
+            ");
+
+            return response()->json($tables);
+
+        });
+
+    });
+
+});
+
+========================================
+FILE: .\app\Http\Controllers\Api\AuthController.php
+========================================
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\NguoiDung;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Hash;
+use Illuminate\Support\Facades\Validator;
+
+class AuthController extends Controller
+{
+    // DANG NHAP ADMIN
+    public function login(Request $request)
+    {
+        return $this->authenticate($request, 'QuanTri', 'admin-web');
+    }
+
+    // DANG NHAP KHACH HANG
+    public function customerLogin(Request $request)
+    {
+        return $this->authenticate($request, 'KhachHang', 'customer-web');
+    }
+
+    // DANG KY KHACH HANG
+    public function register(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'hoTen' => ['required', 'string', 'max:100'],
+            'email' => ['required', 'email', 'max:100', 'unique:NguoiDung,Email'],
+            'soDienThoai' => ['nullable', 'string', 'max:15'],
+            'password' => ['required', 'string', 'min:8', 'max:72'],
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Thong tin dang ky khong hop le.',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $user = new NguoiDung();
+        $user->HoTen = $request->hoTen;
+        $user->Email = $request->email;
+        $user->SoDienThoai = $request->soDienThoai;
+        $user->MatKhauMaHoa = Hash::make($request->password);
+
+        // Khong cho phep tu dang ky tai khoan Admin
+        $user->VaiTro = 'KhachHang';
+        $user->HoatDong = 1;
+        $user->NgayTao = now();
+        $user->save();
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Dang ky tai khoan thanh cong.',
+        ], 201);
+    }
+
+    // XAC THUC DANG NHAP THEO VAI TRO
+    private function authenticate(Request $request, string $role, string $tokenName)
+    {
+        $validator = Validator::make($request->all(), [
+            'email' => ['required', 'email'],
+            'password' => ['required', 'string'],
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Thong tin dang nhap khong hop le.',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        $user = NguoiDung::where('Email', $request->email)
+            ->where('VaiTro', $role)
+            ->where('HoatDong', 1)
+            ->first();
+
+        if (!$user || !Hash::check($request->password, $user->MatKhauMaHoa)) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Email hoac mat khau khong chinh xac.',
+            ], 401);
+        }
+
+        $token = $user->createToken($tokenName)->plainTextToken;
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Dang nhap thanh cong.',
+            'token' => $token,
+            'user' => [
+                'MaNguoiDung' => $user->MaNguoiDung,
+                'HoTen' => $user->HoTen,
+                'Email' => $user->Email,
+                'VaiTro' => $user->VaiTro,
+            ],
+        ]);
+    }
+
+    // DANG XUAT
+    public function logout(Request $request)
+    {
+        $token = $request->user()->currentAccessToken();
+
+        if ($token) {
+            $token->delete();
+        }
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Dang xuat thanh cong.',
+        ]);
+    }
+}
+
+========================================
+FILE: .\app\Http\Controllers\Api\DatVeController.php
+========================================
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+
+class DatVeController extends Controller
+{
+    /**
+     * Danh sách đặt vé dành cho Admin.
+     */
+    public function index(Request $request)
+    {
+        $search = trim((string) $request->query('search', ''));
+
+        $query = DB::table('DatVe as dv')
+            ->join(
+                'NguoiDung as nd',
+                'dv.MaNguoiDung',
+                '=',
+                'nd.MaNguoiDung'
+            )
+            ->select([
+                'dv.MaDatVe',
+                'dv.MaDatCho',
+                'dv.MaNguoiDung',
+                'dv.NgayDat',
+                'dv.EmailLienHe',
+                'dv.SDTLienHe',
+                'dv.TrangThai',
+                'dv.TongTien',
+                'nd.HoTen as TenKhachHang',
+                'nd.Email as EmailTaiKhoan',
+                'nd.SoDienThoai as SDTTaiKhoan',
+            ])
+            ->selectSub(
+                DB::table('ChiTietDatVe as ct')
+                    ->selectRaw('COUNT(*)')
+                    ->whereColumn('ct.MaDatVe', 'dv.MaDatVe'),
+                'SoLuongChiTiet'
+            )
+            ->orderByDesc('dv.NgayDat');
+
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('dv.MaDatCho', 'like', "%{$search}%")
+                    ->orWhere('dv.EmailLienHe', 'like', "%{$search}%")
+                    ->orWhere('dv.SDTLienHe', 'like', "%{$search}%")
+                    ->orWhere('nd.HoTen', 'like', "%{$search}%")
+                    ->orWhere('nd.Email', 'like', "%{$search}%");
+            });
+        }
+
+        $bookings = $query->paginate(10);
+
+        return response()->json([
+            'success' => true,
+            'data' => $bookings->items(),
+            'pagination' => [
+                'current_page' => $bookings->currentPage(),
+                'last_page' => $bookings->lastPage(),
+                'per_page' => $bookings->perPage(),
+                'total' => $bookings->total(),
+            ],
+        ]);
+    }
+
+    /**
+     * Chi tiết một đơn đặt vé.
+     */
+    public function show($id)
+    {
+        $booking = DB::table('DatVe as dv')
+            ->join(
+                'NguoiDung as nd',
+                'dv.MaNguoiDung',
+                '=',
+                'nd.MaNguoiDung'
+            )
+            ->where('dv.MaDatVe', $id)
+            ->select([
+                'dv.MaDatVe',
+                'dv.MaDatCho',
+                'dv.MaNguoiDung',
+                'dv.NgayDat',
+                'dv.EmailLienHe',
+                'dv.SDTLienHe',
+                'dv.TrangThai',
+                'dv.TongTien',
+                'nd.HoTen as TenKhachHang',
+                'nd.Email as EmailTaiKhoan',
+                'nd.SoDienThoai as SDTTaiKhoan',
+            ])
+            ->first();
+
+        if (!$booking) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Không tìm thấy đơn đặt vé.',
+            ], 404);
+        }
+
+        $details = DB::table('ChiTietDatVe as ct')
+            ->leftJoin(
+                'HanhKhach as hk',
+                'ct.MaHanhKhach',
+                '=',
+                'hk.MaHanhKhach'
+            )
+            ->leftJoin(
+                'ChuyenBay as cb',
+                'ct.MaChuyenBay',
+                '=',
+                'cb.MaChuyenBay'
+            )
+            ->leftJoin(
+                'VeDienTu as vdt',
+                'ct.MaChiTiet',
+                '=',
+                'vdt.MaChiTiet'
+            )
+            ->where('ct.MaDatVe', $id)
+            ->select([
+                'ct.MaChiTiet',
+                'ct.MaHanhKhach',
+                'ct.MaChuyenBay',
+                'ct.MaGiaVe',
+                'ct.SoGhe',
+                'ct.GiaVe',
+
+                'hk.HoTen as TenHanhKhach',
+                'hk.CCCD',
+                'hk.NgaySinh',
+                'hk.GioiTinh',
+                'hk.QuocTich',
+
+                'cb.SoHieuChuyenBay',
+                'cb.GioKhoiHanh',
+                'cb.GioDen',
+                'cb.TrangThai as TrangThaiChuyenBay',
+
+                'vdt.MaVe',
+                'vdt.SoVe',
+                'vdt.MaQR',
+                'vdt.NgayPhatHanh',
+                'vdt.TrangThai as TrangThaiVe',
+            ])
+            ->get();
+
+        $payments = DB::table('ThanhToan')
+            ->where('MaDatVe', $id)
+            ->select([
+                'MaThanhToan',
+                'MaDatVe',
+                'PhuongThuc',
+                'SoTien',
+                'TrangThai',
+                'MaGiaoDich',
+                'NgayThanhToan',
+            ])
+            ->orderByDesc('NgayThanhToan')
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'booking' => $booking,
+                'details' => $details,
+                'payments' => $payments,
+            ],
+        ]);
+    }
+}
+
+========================================
+FILE: .\app\Http\Controllers\Api\DuffelFlightController.php
+========================================
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Validator;
+
+class DuffelFlightController extends Controller
+{
+    /**
+     * Chuyển dữ liệu các segment thành cấu trúc thống nhất.
+     */
+    private function formatSegments(array $segments): array
+    {
+        $details = [];
+
+        foreach ($segments as $segment) {
+            $marketingCarrier = $segment['marketing_carrier'] ?? [];
+            $operatingCarrier = $segment['operating_carrier'] ?? [];
+
+            $details[] = [
+                'HangHangKhong' =>
+                    $marketingCarrier['name']
+                    ?? $operatingCarrier['name']
+                    ?? 'Chưa cập nhật',
+
+                'SoHieuChuyenBay' =>
+                    $segment['marketing_carrier_flight_number']
+                    ?? $segment['operating_carrier_flight_number']
+                    ?? '',
+
+                'SanBayDi' =>
+                    $segment['origin']['iata_code'] ?? '',
+
+                'TenSanBayDi' =>
+                    $segment['origin']['name'] ?? '',
+
+                'SanBayDen' =>
+                    $segment['destination']['iata_code'] ?? '',
+
+                'TenSanBayDen' =>
+                    $segment['destination']['name'] ?? '',
+
+                'GioKhoiHanh' =>
+                    $segment['departing_at'] ?? null,
+
+                'GioDen' =>
+                    $segment['arriving_at'] ?? null,
+            ];
+        }
+
+        return $details;
+    }
+
+    /**
+     * Tạo dữ liệu một chiều bay.
+     */
+    private function formatSlice(array $slice): ?array
+    {
+        $segments = $slice['segments'] ?? [];
+
+        if (empty($segments)) {
+            return null;
+        }
+
+        $firstSegment = $segments[0];
+        $lastSegment = $segments[count($segments) - 1];
+
+        $totalSegments = count($segments);
+
+        $marketingCarrier =
+            $firstSegment['marketing_carrier'] ?? [];
+
+        $operatingCarrier =
+            $firstSegment['operating_carrier'] ?? [];
+
+        return [
+            'GioKhoiHanh' =>
+                $firstSegment['departing_at'] ?? null,
+
+            'GioDen' =>
+                $lastSegment['arriving_at'] ?? null,
+
+            'IATADi' =>
+                $firstSegment['origin']['iata_code'] ?? '',
+
+            'TenSanBayDi' =>
+                $firstSegment['origin']['name'] ?? '',
+
+            'IATADen' =>
+                $lastSegment['destination']['iata_code'] ?? '',
+
+            'TenSanBayDen' =>
+                $lastSegment['destination']['name'] ?? '',
+
+            'SoChang' => $totalSegments,
+
+            'SoDiemDung' => max(0, $totalSegments - 1),
+
+            'CacChangBay' => $this->formatSegments($segments),
+
+            'HanhTrinh' => $segments,
+
+            'TenHang' =>
+                $marketingCarrier['name']
+                ?? $operatingCarrier['name']
+                ?? 'Chưa cập nhật',
+
+            'SoHieuChuyenBay' =>
+                $firstSegment['marketing_carrier_flight_number']
+                ?? $firstSegment['operating_carrier_flight_number']
+                ?? '',
+        ];
+    }
+
+    public function search(Request $request)
+    {
+        $validator = Validator::make($request->all(), [
+            'from' => 'required|string|size:3',
+            'to' => 'required|string|size:3|different:from',
+            'departure' => 'required|date_format:Y-m-d|after_or_equal:today',
+            'return_date' => 'nullable|date_format:Y-m-d|after_or_equal:departure',
+            'passengers' => 'nullable|integer|min:1|max:9',
+            'cabin_class' => 'nullable|in:economy,premium_economy,business,first',
+        ]);
+
+        if ($validator->fails()) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Dữ liệu tìm kiếm không hợp lệ.',
+                'errors' => $validator->errors(),
+            ], 422);
+        }
+
+        try {
+            $token = config('services.duffel.token');
+            $baseUrl = config('services.duffel.base_url');
+
+            if (!$token || !$baseUrl) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Chưa cấu hình Duffel API.',
+                ], 500);
+            }
+
+            $from = strtoupper($request->from);
+            $to = strtoupper($request->to);
+
+            $returnDate = $request->input('return_date');
+
+            $isRoundTrip = !empty($returnDate);
+
+            // =========================================
+            // 1. TẠO CÁC CHIỀU BAY
+            // =========================================
+
+            $slices = [
+                [
+                    'origin' => $from,
+                    'destination' => $to,
+                    'departure_date' => $request->departure,
+                ],
+            ];
+
+            if ($isRoundTrip) {
+                $slices[] = [
+                    'origin' => $to,
+                    'destination' => $from,
+                    'departure_date' => $returnDate,
+                ];
+            }
+
+            $passengerCount = (int) $request->input('passengers', 1);
+
+            $cabinClass = $request->input('cabin_class', 'economy');
+
+            // =========================================
+            // 2. PAYLOAD DUFFEL
+            // =========================================
+
+            $payload = [
+                'data' => [
+                    'slices' => $slices,
+
+                    'passengers' => array_fill(
+                        0,
+                        $passengerCount,
+                        ['type' => 'adult']
+                    ),
+
+                    'cabin_class' => $cabinClass,
+
+                    'max_connections' => 1,
+                ],
+            ];
+
+            // =========================================
+            // 3. GỌI DUFFEL API
+            // =========================================
+
+            $response = Http::withToken($token)
+                ->withHeaders([
+                    'Duffel-Version' => 'v2',
+                    'Accept' => 'application/json',
+                ])
+                ->timeout(60)
+                ->post(
+                    rtrim($baseUrl, '/') . '/air/offer_requests?return_offers=true',
+                    $payload
+                );
+
+            if (!$response->successful()) {
+                Log::warning('Duffel API error', [
+                    'status' => $response->status(),
+                    'response' => $response->json(),
+                    'payload' => $payload,
+                ]);
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Duffel không thể tìm chuyến bay.',
+                    'status' => $response->status(),
+                    'error' => $response->json(),
+                ], 502);
+            }
+
+            $result = $response->json();
+
+            $offers = $result['data']['offers'] ?? [];
+
+            $flights = [];
+
+            // =========================================
+            // 4. XỬ LÝ TỪNG OFFER
+            // =========================================
+
+            foreach ($offers as $offer) {
+                $offerSlices = $offer['slices'] ?? [];
+
+                // Không có chiều đi thì bỏ qua
+                if (empty($offerSlices)) {
+                    continue;
+                }
+
+                // Khứ hồi bắt buộc phải có đủ hai chiều
+                if ($isRoundTrip && count($offerSlices) < 2) {
+                    Log::warning('Duffel offer thiếu chiều về', [
+                        'offer_id' => $offer['id'] ?? null,
+                        'slice_count' => count($offerSlices),
+                    ]);
+
+                    continue;
+                }
+
+                // =====================================
+                // 5. CHIỀU ĐI
+                // =====================================
+
+                $outbound = $this->formatSlice($offerSlices[0]);
+
+                if (!$outbound) {
+                    continue;
+                }
+
+                // =====================================
+                // 6. CHIỀU VỀ
+                // =====================================
+
+                $returnDetails = null;
+
+                if ($isRoundTrip) {
+                    $returnDetails = $this->formatSlice($offerSlices[1]);
+
+                    if (!$returnDetails) {
+                        continue;
+                    }
+                }
+
+                // =====================================
+                // 7. THÔNG TIN GIÁ VÀ OFFER
+                // =====================================
+
+                $offerId = $offer['id'] ?? '';
+
+                $totalAmount = $offer['total_amount'] ?? '0';
+
+                $currency = $offer['total_currency'] ?? '';
+
+                // Đây là giá tổng của Offer Duffel.
+                // Với khứ hồi, giá này bao gồm cả hai chiều.
+                // Không cộng thêm giá chiều về lần nữa.
+
+                // =====================================
+                // 8. TẠO DỮ LIỆU TRẢ VỀ
+                // =====================================
+
+                $flight = [
+                    'MaChuyenBay' => $offerId,
+
+                    'offer_id' => $offerId,
+
+                    'CabinClass' => $cabinClass,
+
+                    'TenHang' => $outbound['TenHang'],
+
+                    'SoHieuChuyenBay' => $outbound['SoHieuChuyenBay'],
+
+                    // Chiều đi
+                    'GioKhoiHanh' => $outbound['GioKhoiHanh'],
+
+                    'GioDen' => $outbound['GioDen'],
+
+                    'IATADi' => $outbound['IATADi'],
+
+                    'IATADen' => $outbound['IATADen'],
+
+                    'TenSanBayDi' => $outbound['TenSanBayDi'],
+
+                    'TenSanBayDen' => $outbound['TenSanBayDen'],
+
+                    'SoChang' => $outbound['SoChang'],
+
+                    'SoDiemDung' => $outbound['SoDiemDung'],
+
+                    'CacChangBay' => $outbound['CacChangBay'],
+
+                    // Chiều về
+                    'ChieuVe' => $returnDetails,
+
+                    // Loại hành trình
+                    'LoaiHanhTrinh' => $isRoundTrip ? 'round_trip' : 'one_way',
+
+                    // Trạng thái
+                    'TrangThai' => 'Scheduled',
+
+                    // Giá
+                    'TienTe' => $currency,
+
+                    'TongGia' => $totalAmount,
+
+                    // Toàn bộ dữ liệu các chiều từ Duffel
+                    'HanhTrinh' => $offerSlices,
+
+                    // Offer gốc để sử dụng khi đặt vé
+                    'OfferGoc' => $offer,
+
+                    // Thông tin hạng vé
+                    'GiaVe' => [
+                        [
+                            'MaGiaVe' => $offerId,
+
+                            'TenHangVe' => match ($cabinClass) {
+                                'economy' => 'Phổ thông',
+                                'premium_economy' => 'Phổ thông đặc biệt',
+                                'business' => 'Thương gia',
+                                'first' => 'VIP / Hạng nhất',
+                                default => 'Chưa xác định',
+                            },
+
+                            'GiaVe' => $totalAmount,
+
+                            'TienTe' => $currency,
+
+                            'HanhLyKg' => null,
+
+                            'SoGheConTrong' => null,
+                        ],
+                    ],
+                ];
+
+                $flights[] = $flight;
+            }
+
+            // =========================================
+            // 9. GHI LOG KIỂM TRA
+            // =========================================
+
+            Log::info('Duffel flight search completed', [
+                'from' => $from,
+                'to' => $to,
+                'departure' => $request->departure,
+                'return_date' => $returnDate,
+                'is_round_trip' => $isRoundTrip,
+                'cabin_class' => $cabinClass,
+                'offer_count' => count($offers),
+                'flight_count' => count($flights),
+            ]);
+
+            // =========================================
+            // 10. TRẢ KẾT QUẢ
+            // =========================================
+
+            return response()->json([
+                'success' => true,
+
+                'message' => 'Tìm chuyến bay thành công.',
+
+                'total' => count($flights),
+
+                'trip_type' => $isRoundTrip ? 'round_trip' : 'one_way',
+
+                'cabin_class' => $cabinClass,
+
+                'data' => $flights,
+            ]);
+
+        } catch (\Throwable $e) {
+            Log::error('Duffel search exception', [
+                'message' => $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Lỗi kết nối Duffel API.',
+            ], 500);
+        }
+    }
+}
+
+========================================
+FILE: .\app\Http\Controllers\Api\HanhKhachController.php
+========================================
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Database\QueryException;
+use Illuminate\Validation\Rule;
+
+class HanhKhachController extends Controller
+{
+    // 1. DANH SACH KHACH HANG
+    public function index()
+    {
+        $data = DB::table('HanhKhach')
+            ->orderBy('MaHanhKhach', 'desc')
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'data' => $data
+        ]);
+    }
+
+    // 2. CHI TIET KHACH HANG
+    public function show($id)
+    {
+        $data = DB::table('HanhKhach')
+            ->where('MaHanhKhach', $id)
+            ->first();
+
+        if (!$data) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Khong tim thay khach hang.'
+            ], 404);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => $data
+        ]);
+    }
+
+    // 3. THEM KHACH HANG
+    public function store(Request $request)
+    {
+        $validated = $request->validate([
+            'MaNguoiDung' => 'nullable|integer|exists:NguoiDung,MaNguoiDung',
+            'HoTen' => 'required|string|max:200',
+            'CCCD' => 'required|string|max:20|unique:HanhKhach,CCCD',
+            'NgaySinh' => 'nullable|date',
+            'GioiTinh' => 'nullable|string|max:20',
+            'QuocTich' => 'required|string|max:100'
+        ]);
+
+        try {
+            $id = DB::table('HanhKhach')->insertGetId(
+                $validated,
+                'MaHanhKhach'
+            );
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Them khach hang thanh cong.',
+                'MaHanhKhach' => $id
+            ], 201);
+
+        } catch (QueryException $e) {
+            \Log::error('LOI THEM HANH KHACH: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Khong the them khach hang.'
+            ], 409);
+        }
+    }
+
+    // 4. CAP NHAT KHACH HANG
+    public function update(Request $request, $id)
+    {
+        $exists = DB::table('HanhKhach')
+            ->where('MaHanhKhach', $id)
+            ->exists();
+
+        if (!$exists) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Khong tim thay khach hang.'
+            ], 404);
+        }
+
+        $validated = $request->validate([
+            'MaNguoiDung' => 'nullable|integer|exists:NguoiDung,MaNguoiDung',
+            'HoTen' => 'required|string|max:200',
+            'CCCD' => [
+                'required',
+                'string',
+                'max:20',
+                Rule::unique('HanhKhach', 'CCCD')
+                    ->ignore($id, 'MaHanhKhach')
+            ],
+            'NgaySinh' => 'nullable|date',
+            'GioiTinh' => 'nullable|string|max:20',
+            'QuocTich' => 'required|string|max:100'
+        ]);
+
+        try {
+            DB::table('HanhKhach')
+                ->where('MaHanhKhach', $id)
+                ->update($validated);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Cap nhat khach hang thanh cong.'
+            ]);
+
+        } catch (QueryException $e) {
+            \Log::error('LOI CAP NHAT HANH KHACH: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Khong the cap nhat khach hang.'
+            ], 409);
+        }
+    }
+
+    // 5. XOA KHACH HANG
+    public function destroy($id)
+    {
+        $exists = DB::table('HanhKhach')
+            ->where('MaHanhKhach', $id)
+            ->exists();
+
+        if (!$exists) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Khong tim thay khach hang.'
+            ], 404);
+        }
+
+        try {
+            DB::table('HanhKhach')
+                ->where('MaHanhKhach', $id)
+                ->delete();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Xoa khach hang thanh cong.'
+            ]);
+
+        } catch (QueryException $e) {
+            \Log::error('LOI XOA HANH KHACH: ' . $e->getMessage());
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Khach hang dang co du lieu dat ve, khong the xoa.'
+            ], 409);
+        }
+    }
+}
+
+========================================
+FILE: .\app\Http\Controllers\Api\ChuyenBayController.php
+========================================
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Illuminate\Database\QueryException;
+
+class ChuyenBayController extends Controller
+{
+    // Lấy danh sách hạng vé và giá vé của các chuyến bay
+private function attachFares($flights)
+{
+    if ($flights->isEmpty()) {
+        return $flights;
+    }
+
+    $flightIds = $flights->pluck('MaChuyenBay')->toArray();
+
+    $fares = DB::table('GiaVeChuyenBay')
+        ->join(
+            'HangVe',
+            'GiaVeChuyenBay.MaHangVe',
+            '=',
+            'HangVe.MaHangVe'
+        )
+        ->whereIn('GiaVeChuyenBay.MaChuyenBay', $flightIds)
+        ->where('GiaVeChuyenBay.SoGheConTrong', '>', 0)
+        ->select(
+            'GiaVeChuyenBay.MaGiaVe',
+            'GiaVeChuyenBay.MaChuyenBay',
+            'GiaVeChuyenBay.MaHangVe',
+            'HangVe.TenHangVe',
+            'HangVe.HanhLyKg',
+            'HangVe.HeSoGia',
+            'GiaVeChuyenBay.GiaVe',
+            'GiaVeChuyenBay.TongSoGhe',
+            'GiaVeChuyenBay.SoGheConTrong'
+        )
+        ->orderBy('GiaVeChuyenBay.GiaVe')
+        ->get()
+        ->groupBy('MaChuyenBay');
+
+    foreach ($flights as $flight) {
+        $flight->GiaVe = $fares->get($flight->MaChuyenBay, collect())->values();
+    }
+
+    return $flights;
+}
+   // 1. DANH SÁCH CHUYẾN BAY DÀNH CHO KHÁCH HÀNG
+public function index(Request $request)
+{
+    $validated = $request->validate([
+        'from' => 'nullable|string|max:3',
+        'to' => 'nullable|string|max:3',
+        'departure' => 'nullable|date_format:Y-m-d',
+    ]);
+
+    $query = DB::table('ChuyenBay')
+        ->join(
+            'HangHangKhong',
+            'ChuyenBay.MaHang',
+            '=',
+            'HangHangKhong.MaHang'
+        )
+        ->leftJoin(
+            'MayBay',
+            'ChuyenBay.MaMayBay',
+            '=',
+            'MayBay.MaMayBay'
+        )
+        ->join(
+            'SanBay as SanBayDi',
+            'ChuyenBay.MaSanBayDi',
+            '=',
+            'SanBayDi.MaSanBay'
+        )
+        ->join(
+            'SanBay as SanBayDen',
+            'ChuyenBay.MaSanBayDen',
+            '=',
+            'SanBayDen.MaSanBay'
+        )
+        ->select(
+            'ChuyenBay.*',
+            'HangHangKhong.TenHang',
+            'HangHangKhong.MaIATA as IATAHang',
+            'MayBay.DongMay',
+            'SanBayDi.TenSanBay as TenSanBayDi',
+            'SanBayDi.MaIATA as IATADi',
+            'SanBayDen.TenSanBay as TenSanBayDen',
+            'SanBayDen.MaIATA as IATADen'
+        );
+
+    if (!empty($validated['from'])) {
+        $query->where(
+            'SanBayDi.MaIATA',
+            strtoupper($validated['from'])
+        );
+    }
+
+    if (!empty($validated['to'])) {
+        $query->where(
+            'SanBayDen.MaIATA',
+            strtoupper($validated['to'])
+        );
+    }
+
+    if (!empty($validated['departure'])) {
+        $query->whereDate(
+            'ChuyenBay.GioKhoiHanh',
+            $validated['departure']
+        );
+    }
+
+    $query->whereIn('ChuyenBay.TrangThai', [
+        'DaLenLich',
+        'TreGio'
+    ]);
+
+    $query->where(
+        'ChuyenBay.GioKhoiHanh',
+        '>',
+        now()
+    );
+
+    $data = $query
+        ->orderBy('ChuyenBay.GioKhoiHanh')
+        ->get();
+
+    // Gắn thông tin giá vé vào từng chuyến bay
+    $data = $this->attachFares($data);
+
+    return response()->json([
+        'success' => true,
+        'data' => $data
+    ]);
+}
+
+    // 2. CHI TIET CHUYEN BAY
+    public function show($id)
+    {
+        $data = DB::table('ChuyenBay')
+            ->join(
+                'HangHangKhong',
+                'ChuyenBay.MaHang',
+                '=',
+                'HangHangKhong.MaHang'
+            )
+            ->leftJoin(
+                'MayBay',
+                'ChuyenBay.MaMayBay',
+                '=',
+                'MayBay.MaMayBay'
+            )
+            ->join(
+                'SanBay as SanBayDi',
+                'ChuyenBay.MaSanBayDi',
+                '=',
+                'SanBayDi.MaSanBay'
+            )
+            ->join(
+                'SanBay as SanBayDen',
+                'ChuyenBay.MaSanBayDen',
+                '=',
+                'SanBayDen.MaSanBay'
+            )
+            ->select(
+                'ChuyenBay.*',
+                'HangHangKhong.TenHang',
+                'HangHangKhong.MaIATA',
+                'MayBay.DongMay',
+                'MayBay.SoDangKy',
+                'SanBayDi.TenSanBay as TenSanBayDi',
+                'SanBayDi.MaIATA as IATADi',
+                'SanBayDen.TenSanBay as TenSanBayDen',
+                'SanBayDen.MaIATA as IATADen'
+            )
+            ->where('ChuyenBay.MaChuyenBay', $id)
+            ->first();
+
+        if (!$data) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Khong tim thay chuyen bay.'
+            ], 404);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => $data
+        ]);
+    }
+
+    // 3. THEM CHUYEN BAY
+    public function store(Request $request)
+    {
+        $validated = $request->validate([
+            'MaHang' => 'required|integer|exists:HangHangKhong,MaHang',
+
+            'MaMayBay' => 'nullable|integer|exists:MayBay,MaMayBay',
+
+            'SoHieuChuyenBay' => 'required|string|max:40',
+
+            'MaSanBayDi' => 'required|integer|exists:SanBay,MaSanBay',
+
+            'MaSanBayDen' => 'required|integer|different:MaSanBayDi|exists:SanBay,MaSanBay',
+
+            'GioKhoiHanh' => 'required|date',
+
+            'GioDen' => 'required|date|after:GioKhoiHanh',
+
+            'TrangThai' => 'required|in:DaLenLich,DaKhoiHanh,TreGio,DaDen,DaHuy'
+        ]);
+
+        try {
+    // Chuyen datetime-local sang dinh dang SQL Server
+    $validated['GioKhoiHanh'] = date(
+        'Y-m-d H:i:s',
+        strtotime($validated['GioKhoiHanh'])
+    );
+
+    $validated['GioDen'] = date(
+        'Y-m-d H:i:s',
+        strtotime($validated['GioDen'])
+    );
+
+    $id = DB::table('ChuyenBay')->insertGetId(
+        $validated,
+        'MaChuyenBay'
+    );
+    return response()->json([
+    'success' => true,
+    'message' => 'Thêm chuyến bay thành công.',
+    'data' => DB::table('ChuyenBay')
+        ->where('MaChuyenBay', $id)
+        ->first()
+], 201);
+
+        } catch (QueryException $e) {
+
+            // GHI CHI TIET LOI SQL VAO LARAVEL LOG
+            Log::error('LOI THEM CHUYEN BAY', [
+                'message' => $e->getMessage(),
+                'sql_state' => $e->errorInfo[0] ?? null,
+                'driver_code' => $e->errorInfo[1] ?? null,
+                'driver_message' => $e->errorInfo[2] ?? null,
+                'payload' => $validated
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Khong the them chuyen bay. Vui long kiem tra du lieu.',
+                'debug' => config('app.debug')
+                    ? $e->getMessage()
+                    : null
+            ], 409);
+        }
+    }
+
+    // 4. CAP NHAT CHUYEN BAY
+    public function update(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'MaHang' => 'required|integer|exists:HangHangKhong,MaHang',
+
+            'MaMayBay' => 'nullable|integer|exists:MayBay,MaMayBay',
+
+            'SoHieuChuyenBay' => 'required|string|max:40',
+
+            'MaSanBayDi' => 'required|integer|exists:SanBay,MaSanBay',
+
+            'MaSanBayDen' => 'required|integer|different:MaSanBayDi|exists:SanBay,MaSanBay',
+
+            'GioKhoiHanh' => 'required|date',
+
+            'GioDen' => 'required|date|after:GioKhoiHanh',
+
+            'TrangThai' => 'required|in:DaLenLich,DaKhoiHanh,TreGio,DaDen,DaHuy'
+        ]);
+
+        $exists = DB::table('ChuyenBay')
+            ->where('MaChuyenBay', $id)
+            ->exists();
+
+        if (!$exists) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Khong tim thay chuyen bay.'
+            ], 404);
+        }
+
+        try {
+    // Chuyen datetime-local sang dinh dang SQL Server
+    $validated['GioKhoiHanh'] = date(
+        'Y-m-d H:i:s',
+        strtotime($validated['GioKhoiHanh'])
+    );
+
+    $validated['GioDen'] = date(
+        'Y-m-d H:i:s',
+        strtotime($validated['GioDen'])
+    );
+
+    DB::table('ChuyenBay')
+        ->where('MaChuyenBay', $id)
+        ->update($validated);
+        return response()->json([
+    'success' => true,
+    'message' => 'Cập nhật chuyến bay thành công.',
+    'data' => DB::table('ChuyenBay')
+        ->where('MaChuyenBay', $id)
+        ->first()
+]);
+
+        } catch (QueryException $e) {
+
+            Log::error('LOI CAP NHAT CHUYEN BAY', [
+                'id' => $id,
+                'message' => $e->getMessage(),
+                'sql_state' => $e->errorInfo[0] ?? null,
+                'driver_code' => $e->errorInfo[1] ?? null,
+                'driver_message' => $e->errorInfo[2] ?? null,
+                'payload' => $validated
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Khong the cap nhat chuyen bay.',
+                'debug' => config('app.debug')
+                    ? $e->getMessage()
+                    : null
+            ], 409);
+        }
+    }
+
+    // 5. XOA CHUYEN BAY
+    public function destroy($id)
+    {
+        $exists = DB::table('ChuyenBay')
+            ->where('MaChuyenBay', $id)
+            ->exists();
+
+        if (!$exists) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Khong tim thay chuyen bay.'
+            ], 404);
+        }
+
+        try {
+            DB::table('ChuyenBay')
+                ->where('MaChuyenBay', $id)
+                ->delete();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Xoa chuyen bay thanh cong.'
+            ]);
+
+        } catch (QueryException $e) {
+
+            Log::error('LOI XOA CHUYEN BAY', [
+                'id' => $id,
+                'message' => $e->getMessage(),
+                'sql_state' => $e->errorInfo[0] ?? null,
+                'driver_code' => $e->errorInfo[1] ?? null,
+                'driver_message' => $e->errorInfo[2] ?? null
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Chuyen bay dang co du lieu dat ve, khong the xoa.',
+                'debug' => config('app.debug')
+                    ? $e->getMessage()
+                    : null
+            ], 409);
+        }
+    }
+}
+
+========================================
+FILE: .\app\Http\Controllers\Api\SanBayController.php
+========================================
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use App\Models\SanBay;
+use Illuminate\Http\Request;
+use Illuminate\Database\QueryException;
+use Illuminate\Validation\Rule;
+
+class SanBayController extends Controller
+{
+    // READ: Danh sách sân bay
+    public function index()
+    {
+        return response()->json([
+            'success' => true,
+            'data' => SanBay::orderBy('MaSanBay')->get()
+        ]);
+    }
+
+    // READ: Chi tiết sân bay
+    public function show($id)
+    {
+        $sanBay = SanBay::findOrFail($id);
+
+        return response()->json([
+            'success' => true,
+            'data' => $sanBay
+        ]);
+    }
+
+    // CREATE: Thêm sân bay
+    
+
+public function store(Request $request)
+{
+    $validated = $request->validate([
+        'MaHang' => 'required|integer|exists:HangHangKhong,MaHang',
+        'MaMayBay' => 'nullable|integer|exists:MayBay,MaMayBay',
+        'SoHieuChuyenBay' => 'required|string|max:40',
+        'MaSanBayDi' => 'required|integer|exists:SanBay,MaSanBay',
+        'MaSanBayDen' => 'required|integer|different:MaSanBayDi|exists:SanBay,MaSanBay',
+        'GioKhoiHanh' => 'required|date',
+        'GioDen' => 'required|date|after:GioKhoiHanh',
+        'TrangThai' => 'required|in:DaLenLich,DaKhoiHanh,TreGio,DaDen,DaHuy'
+    ]);
+
+    try {
+        // CHUYEN DINH DANG DATETIME-LOCAL SANG SQL SERVER
+        $validated['GioKhoiHanh'] = date(
+            'Y-m-d H:i:s',
+            strtotime($validated['GioKhoiHanh'])
+        );
+
+        $validated['GioDen'] = date(
+            'Y-m-d H:i:s',
+            strtotime($validated['GioDen'])
+        );
+
+        $id = DB::table('ChuyenBay')->insertGetId(
+            $validated,
+            'MaChuyenBay'
+        );
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Them chuyen bay thanh cong.',
+            'MaChuyenBay' => $id
+        ], 201);
+
+    } catch (QueryException $e) {
+
+        Log::error('LOI THEM CHUYEN BAY', [
+            'message' => $e->getMessage(),
+            'sql_state' => $e->errorInfo[0] ?? null,
+            'driver_code' => $e->errorInfo[1] ?? null,
+            'driver_message' => $e->errorInfo[2] ?? null,
+            'payload' => $validated
+        ]);
+
+        return response()->json([
+            'success' => false,
+            'message' => 'Khong the them chuyen bay.',
+            'debug' => config('app.debug') ? $e->getMessage() : null
+        ], 409);
+    }
+}
+
+
+    // UPDATE: Cập nhật sân bay
+    
+public function update(Request $request, $id)
+{
+    $validated = $request->validate([
+        'MaHang' => 'required|integer|exists:HangHangKhong,MaHang',
+        'MaMayBay' => 'nullable|integer|exists:MayBay,MaMayBay',
+        'SoHieuChuyenBay' => 'required|string|max:40',
+        'MaSanBayDi' => 'required|integer|exists:SanBay,MaSanBay',
+        'MaSanBayDen' => 'required|integer|different:MaSanBayDi|exists:SanBay,MaSanBay',
+        'GioKhoiHanh' => 'required|date',
+        'GioDen' => 'required|date|after:GioKhoiHanh',
+        'TrangThai' => 'required|in:DaLenLich,DaKhoiHanh,TreGio,DaDen,DaHuy'
+    ]);
+
+    $exists = DB::table('ChuyenBay')
+        ->where('MaChuyenBay', $id)
+        ->exists();
+
+    if (!$exists) {
+        return response()->json([
+            'success' => false,
+            'message' => 'Khong tim thay chuyen bay.'
+        ], 404);
+    }
+
+    try {
+        $validated['GioKhoiHanh'] = date(
+            'Y-m-d H:i:s',
+            strtotime($validated['GioKhoiHanh'])
+        );
+
+        $validated['GioDen'] = date(
+            'Y-m-d H:i:s',
+            strtotime($validated['GioDen'])
+        );
+
+        DB::table('ChuyenBay')
+            ->where('MaChuyenBay', $id)
+            ->update($validated);
+
+        return response()->json([
+            'success' => true,
+            'message' => 'Cap nhat chuyen bay thanh cong.'
+        ]);
+
+    } catch (QueryException $e) {
+
+        Log::error('LOI CAP NHAT CHUYEN BAY', [
+            'id' => $id,
+            'message' => $e->getMessage(),
+            'payload' => $validated
+        ]);
+
+        return response()->json([
+            'success' => false,
+            'message' => 'Khong the cap nhat chuyen bay.',
+            'debug' => config('app.debug') ? $e->getMessage() : null
+        ], 409);
+    }
+}
+
+
+    // DELETE: Xóa sân bay
+    public function destroy($id)
+    {
+        $sanBay = SanBay::findOrFail($id);
+
+        try {
+            $sanBay->delete();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Xóa sân bay thành công!'
+            ]);
+        } catch (QueryException $e) {
+            // SQL Server error 547: Vi phạm ràng buộc khóa ngoại
+            if (($e->errorInfo[1] ?? null) == 547) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Không thể xóa sân bay vì đang được sử dụng trong chuyến bay!'
+                ], 409);
+            }
+
+            throw $e;
+        }
+    }
+}
+
+========================================
+FILE: .\app\Http\Controllers\Api\MayBayController.php
+========================================
+<?php
+
+namespace App\Http\Controllers\Api;
+
+use App\Http\Controllers\Controller;
+use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Database\QueryException;
+
+class MayBayController extends Controller
+{
+    // =========================================
+    // 1. DANH SACH MAY BAY
+    // =========================================
+    public function index()
+    {
+        $data = DB::table('MayBay')
+            ->join(
+                'HangHangKhong',
+                'MayBay.MaHang',
+                '=',
+                'HangHangKhong.MaHang'
+            )
+            ->select(
+                'MayBay.MaMayBay',
+                'MayBay.MaHang',
+                'MayBay.DongMay',
+                'MayBay.SoDangKy',
+                'MayBay.TongSoGhe',
+                'HangHangKhong.TenHang',
+                'HangHangKhong.MaIATA'
+            )
+            ->orderBy('MayBay.MaMayBay')
+            ->get();
+
+        return response()->json([
+            'success' => true,
+            'data' => $data
+        ]);
+    }
+
+    // =========================================
+    // 2. CHI TIET MAY BAY
+    // =========================================
+    public function show($id)
+    {
+        $data = DB::table('MayBay')
+            ->join(
+                'HangHangKhong',
+                'MayBay.MaHang',
+                '=',
+                'HangHangKhong.MaHang'
+            )
+            ->select(
+                'MayBay.MaMayBay',
+                'MayBay.MaHang',
+                'MayBay.DongMay',
+                'MayBay.SoDangKy',
+                'MayBay.TongSoGhe',
+                'HangHangKhong.TenHang',
+                'HangHangKhong.MaIATA'
+            )
+            ->where('MayBay.MaMayBay', $id)
+            ->first();
+
+        if (!$data) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Khong tim thay may bay.'
+            ], 404);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => $data
+        ]);
+    }
+
+    // =========================================
+    // 3. THEM MAY BAY
+    // =========================================
+    public function store(Request $request)
+    {
+        $validated = $request->validate([
+            'MaHang' => 'required|integer|exists:HangHangKhong,MaHang',
+            'DongMay' => 'required|string|max:50',
+            'SoDangKy' => 'required|string|max:20',
+            'TongSoGhe' => 'required|integer|min:1'
+        ]);
+
+        try {
+            $id = DB::table('MayBay')->insertGetId(
+                $validated,
+                'MaMayBay'
+            );
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Them may bay thanh cong.',
+                'MaMayBay' => $id
+            ], 201);
+
+        } catch (QueryException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Khong the them may bay. Vui long kiem tra du lieu.'
+            ], 409);
+        }
+    }
+
+    // =========================================
+    // 4. CAP NHAT MAY BAY
+    // =========================================
+    public function update(Request $request, $id)
+    {
+        $validated = $request->validate([
+            'MaHang' => 'required|integer|exists:HangHangKhong,MaHang',
+            'DongMay' => 'required|string|max:50',
+            'SoDangKy' => 'required|string|max:20',
+            'TongSoGhe' => 'required|integer|min:1'
+        ]);
+
+        $exists = DB::table('MayBay')
+            ->where('MaMayBay', $id)
+            ->exists();
+
+        if (!$exists) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Khong tim thay may bay.'
+            ], 404);
+        }
+
+        try {
+            DB::table('MayBay')
+                ->where('MaMayBay', $id)
+                ->update($validated);
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Cap nhat may bay thanh cong.'
+            ]);
+
+        } catch (QueryException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Khong the cap nhat may bay.'
+            ], 409);
+        }
+    }
+
+    // =========================================
+    // 5. XOA MAY BAY
+    // =========================================
+    public function destroy($id)
+    {
+        $exists = DB::table('MayBay')
+            ->where('MaMayBay', $id)
+            ->exists();
+
+        if (!$exists) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Khong tim thay may bay.'
+            ], 404);
+        }
+
+        try {
+            DB::table('MayBay')
+                ->where('MaMayBay', $id)
+                ->delete();
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Xoa may bay thanh cong.'
+            ]);
+
+        } catch (QueryException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => 'May bay dang duoc su dung, khong the xoa.'
+            ], 409);
+        }
+    }
+}
