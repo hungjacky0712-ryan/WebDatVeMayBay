@@ -1,0 +1,28 @@
+﻿.user-flight-search,.user-booking,.my-bookings,.user-payment,.user-eticket{max-width:1100px;margin:0 auto;padding:32px 22px;color:#172b4d}
+.ufs-heading,.user-booking>header,.my-bookings>header,.user-payment>header,.user-eticket>header{margin-bottom:24px}
+.ufs-heading span,.user-booking header span,.my-bookings header span,.user-payment header span,.user-eticket header span{color:#087ee5;font-size:12px;font-weight:800;letter-spacing:1px}
+.ufs-heading h1,.user-booking h1,.my-bookings h1,.user-payment h1,.user-eticket h1{font-size:30px;margin:8px 0}
+.ufs-heading p,.my-bookings header p{color:#66758a}
+.ufs-form,.booking-form,.booking-flight,.payment-panel,.ticket-empty{background:#fff;border:1px solid #e1e8f0;border-radius:14px;padding:22px;margin-bottom:22px}
+.ufs-trip{display:flex;gap:24px;margin-bottom:18px}
+.ufs-fields{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.ufs-fields label,.booking-form label{display:flex;flex-direction:column;gap:7px;font-weight:600;font-size:14px}
+.ufs-fields input,.ufs-fields select,.booking-form input,.booking-form select{width:100%;padding:11px;border:1px solid #d6dfeb;border-radius:8px;background:#fff;color:#172b4d}
+.ufs-submit,.ufs-flight button,.booking-form button,.my-booking-card button,.payment-panel button,.ticket-empty button{border:0;border-radius:8px;background:#087ee5;color:white;padding:12px 20px;font-weight:700;cursor:pointer}
+.ufs-submit{margin-top:20px}.ufs-submit:disabled,.booking-form button:disabled{opacity:.6;cursor:wait}
+.ufs-results h2,.booking-form h2,.booking-flight h2,.payment-panel h2{font-size:19px}
+.ufs-flight{display:grid;grid-template-columns:1.2fr 1fr 1fr auto;align-items:center;gap:16px;padding:18px;margin:12px 0;background:white;border:1px solid #e1e8f0;border-radius:12px}
+.ufs-flight p,.booking-flight p{margin:6px 0;color:#66758a}.ufs-route{display:flex;gap:12px;align-items:center}
+.ufs-message,.booking-alert,.my-bookings-error,.ticket-error{padding:12px;background:#fff0f0;color:#b42318;border-radius:8px}
+.booking-flight{background:#f3f6fb}.booking-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+.booking-form h2{grid-column:1/-1;margin:8px 0 0}.booking-form button,.booking-form .booking-alert{grid-column:1/-1}
+.my-bookings-list,.ticket-list{display:grid;gap:14px}
+.my-booking-card{display:grid;grid-template-columns:repeat(4,1fr) auto;gap:14px;align-items:center;background:#fff;border:1px solid #e1e8f0;border-radius:12px;padding:18px}
+.my-booking-card div{display:flex;flex-direction:column;gap:6px}.my-booking-card small{color:#758399;font-size:11px}
+.my-bookings-empty{padding:24px;background:#f3f6fb;border-radius:10px}
+.payment-panel{max-width:650px;line-height:1.8}.payment-notice{padding:14px;background:#fff7e6;border-radius:8px;color:#805b13;margin:18px 0}
+.ticket-card{max-width:650px;background:white;border:1px solid #dce5ef;border-radius:14px;padding:22px;box-shadow:0 5px 18px #172b4d12}
+.ticket-top{display:flex;justify-content:space-between;color:#087ee5;font-weight:800;border-bottom:1px dashed #cbd5e1;padding-bottom:14px}
+.ticket-card h2{font-size:22px;margin:20px 0}.ticket-card p{margin:9px 0}
+@media(max-width:760px){.ufs-fields{grid-template-columns:1fr 1fr}.ufs-flight{grid-template-columns:1fr 1fr}.my-booking-card{grid-template-columns:1fr 1fr}.booking-form{grid-template-columns:1fr}}
+@media(max-width:480px){.ufs-fields,.ufs-flight,.my-booking-card{grid-template-columns:1fr}.user-flight-search,.user-booking,.my-bookings,.user-payment,.user-eticket{padding:22px 14px}}
