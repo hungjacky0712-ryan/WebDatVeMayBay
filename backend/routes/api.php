@@ -13,6 +13,7 @@ use App\Http\Controllers\Api\Shared\SanBayController;
 use App\Http\Controllers\Api\Shared\MayBayController;
 use App\Http\Controllers\Api\Shared\DuffelFlightController;
 
+
 use App\Http\Controllers\Api\User\ChuyenBayController;
 use App\Http\Controllers\Api\User\UserProfileController;
 use App\Http\Controllers\Api\User\UserBookingController;
@@ -146,6 +147,10 @@ Route::middleware('auth:sanctum')->group(function () {
 Route::get('/bookings', [
     UserBookingController::class,
     'bookings'
+]);
+Route::post('/bookings', [
+    UserBookingController::class,
+    'store'
 ]);
 
 // Vé điện tử của khách hàng

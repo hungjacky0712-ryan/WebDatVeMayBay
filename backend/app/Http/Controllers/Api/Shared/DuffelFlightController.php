@@ -3,15 +3,18 @@
 namespace App\Http\Controllers\Api\Shared;
 
 use App\Http\Controllers\Controller;
+use App\Services\CurrencyRateService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Validator;
+use RuntimeException;
+use Throwable;
 
 class DuffelFlightController extends Controller
 {
     /**
-     * Chuyển dữ liệu các segment thành cấu trúc thống nhất.
+     * Chuẩn hóa danh sách chặng bay.
      */
     private function formatSegments(array $segments): array
     {
@@ -56,7 +59,7 @@ class DuffelFlightController extends Controller
     }
 
     /**
-     * Tạo dữ liệu một chiều bay.
+     * Chuẩn hóa một chiều bay.
      */
     private function formatSlice(array $slice): ?array
     {
@@ -116,13 +119,61 @@ class DuffelFlightController extends Controller
         ];
     }
 
+    /**
+     * Quy đổi giá Offer về VND.
+     * Không cộng phụ thu.
+     */
+    private function convertOfferPrice(
+        float $amount,
+        string $currency
+    ): array {
+        $currency = strtoupper(trim($currency));
+
+        if (!is_finite($amount) || $amount <= 0) {
+            throw new RuntimeException('Giá Offer Duffel không hợp lệ.');
+        }
+
+        if ($currency === 'GBP') {
+            return app(CurrencyRateService::class)
+                ->convertGbpToVnd($amount);
+        }
+
+        if ($currency === 'VND') {
+            return [
+                'original_amount' => round($amount, 2),
+                'original_currency' => 'VND',
+                'converted_amount' => (int) round($amount),
+                'currency' => 'VND',
+                'exchange_rate' => 1,
+                'rate_provider' => 'Direct',
+                'rate_updated_at' => now()->toIso8601String(),
+                'is_stale' => false,
+            ];
+        }
+
+        // Không giả mạo đồng tiền chưa hỗ trợ thành VND.
+        return [
+            'original_amount' => round($amount, 2),
+            'original_currency' => $currency,
+            'converted_amount' => round($amount, 2),
+            'currency' => $currency,
+            'exchange_rate' => null,
+            'rate_provider' => null,
+            'rate_updated_at' => null,
+            'is_stale' => false,
+        ];
+    }
+
+    /**
+     * Tìm kiếm chuyến bay Duffel.
+     */
     public function search(Request $request)
     {
         $validator = Validator::make($request->all(), [
             'from' => 'required|string|size:3',
             'to' => 'required|string|size:3|different:from',
             'departure' => 'required|date_format:Y-m-d|after_or_equal:today',
-            'return_date' => 'nullable|date_format:Y-m-d|after_or_equal:departure',
+            'return_date' => 'nullable|date_format:Y-m-d|after:departure',
             'passengers' => 'nullable|integer|min:1|max:9',
             'cabin_class' => 'nullable|in:economy,premium_economy,business,first',
         ]);
@@ -137,7 +188,10 @@ class DuffelFlightController extends Controller
 
         try {
             $token = config('services.duffel.token');
-            $baseUrl = config('services.duffel.base_url');
+            $baseUrl = rtrim(
+                config('services.duffel.base_url') ?? '',
+                '/'
+            );
 
             if (!$token || !$baseUrl) {
                 return response()->json([
@@ -146,22 +200,21 @@ class DuffelFlightController extends Controller
                 ], 500);
             }
 
-            $from = strtoupper($request->from);
-            $to = strtoupper($request->to);
+            $from = strtoupper($request->input('from'));
+            $to = strtoupper($request->input('to'));
 
             $returnDate = $request->input('return_date');
-
             $isRoundTrip = !empty($returnDate);
 
-            // =========================================
-            // 1. TẠO CÁC CHIỀU BAY
-            // =========================================
+            $passengerCount = (int) $request->input('passengers', 1);
+            $cabinClass = $request->input('cabin_class', 'economy');
 
+            // 1. Tạo hành trình.
             $slices = [
                 [
                     'origin' => $from,
                     'destination' => $to,
-                    'departure_date' => $request->departure,
+                    'departure_date' => $request->input('departure'),
                 ],
             ];
 
@@ -173,14 +226,7 @@ class DuffelFlightController extends Controller
                 ];
             }
 
-            $passengerCount = (int) $request->input('passengers', 1);
-
-            $cabinClass = $request->input('cabin_class', 'economy');
-
-            // =========================================
-            // 2. PAYLOAD DUFFEL
-            // =========================================
-
+            // 2. Payload Duffel.
             $payload = [
                 'data' => [
                     'slices' => $slices,
@@ -192,23 +238,20 @@ class DuffelFlightController extends Controller
                     ),
 
                     'cabin_class' => $cabinClass,
-
                     'max_connections' => 1,
                 ],
             ];
 
-            // =========================================
-            // 3. GỌI DUFFEL API
-            // =========================================
-
+            // 3. Gọi Duffel.
             $response = Http::withToken($token)
                 ->withHeaders([
                     'Duffel-Version' => 'v2',
                     'Accept' => 'application/json',
                 ])
+                ->connectTimeout(10)
                 ->timeout(60)
                 ->post(
-                    rtrim($baseUrl, '/') . '/air/offer_requests?return_offers=true',
+                    $baseUrl . '/air/offer_requests?return_offers=true',
                     $payload
                 );
 
@@ -227,37 +270,21 @@ class DuffelFlightController extends Controller
                 ], 502);
             }
 
-            $result = $response->json();
-
-            $offers = $result['data']['offers'] ?? [];
+            $offers = $response->json('data.offers') ?? [];
 
             $flights = [];
 
-            // =========================================
-            // 4. XỬ LÝ TỪNG OFFER
-            // =========================================
-
+            // 4. Xử lý từng Offer.
             foreach ($offers as $offer) {
                 $offerSlices = $offer['slices'] ?? [];
 
-                // Không có chiều đi thì bỏ qua
                 if (empty($offerSlices)) {
                     continue;
                 }
 
-                // Khứ hồi bắt buộc phải có đủ hai chiều
                 if ($isRoundTrip && count($offerSlices) < 2) {
-                    Log::warning('Duffel offer thiếu chiều về', [
-                        'offer_id' => $offer['id'] ?? null,
-                        'slice_count' => count($offerSlices),
-                    ]);
-
                     continue;
                 }
-
-                // =====================================
-                // 5. CHIỀU ĐI
-                // =====================================
 
                 $outbound = $this->formatSlice($offerSlices[0]);
 
@@ -265,38 +292,54 @@ class DuffelFlightController extends Controller
                     continue;
                 }
 
-                // =====================================
-                // 6. CHIỀU VỀ
-                // =====================================
-
                 $returnDetails = null;
 
                 if ($isRoundTrip) {
-                    $returnDetails = $this->formatSlice($offerSlices[1]);
+                    $returnDetails = $this->formatSlice(
+                        $offerSlices[1]
+                    );
 
                     if (!$returnDetails) {
                         continue;
                     }
                 }
 
-                // =====================================
-                // 7. THÔNG TIN GIÁ VÀ OFFER
-                // =====================================
+                $offerId = $offer['id'] ?? null;
 
-                $offerId = $offer['id'] ?? '';
+                if (!$offerId) {
+                    continue;
+                }
 
-                $totalAmount = $offer['total_amount'] ?? '0';
+                $originalAmount = (float) (
+                    $offer['total_amount'] ?? 0
+                );
 
-                $currency = $offer['total_currency'] ?? '';
+                $originalCurrency = strtoupper(
+                    $offer['total_currency'] ?? ''
+                );
 
-                // Đây là giá tổng của Offer Duffel.
-                // Với khứ hồi, giá này bao gồm cả hai chiều.
-                // Không cộng thêm giá chiều về lần nữa.
+                if ($originalCurrency === '') {
+                    continue;
+                }
 
-                // =====================================
-                // 8. TẠO DỮ LIỆU TRẢ VỀ
-                // =====================================
+                // 5. Quy đổi giá đúng một lần.
+                $conversion = $this->convertOfferPrice(
+                    $originalAmount,
+                    $originalCurrency
+                );
 
+                $displayAmount = $conversion['converted_amount'];
+                $displayCurrency = $conversion['currency'];
+
+                $fareName = match ($cabinClass) {
+                    'economy' => 'Phổ thông',
+                    'premium_economy' => 'Phổ thông đặc biệt',
+                    'business' => 'Thương gia',
+                    'first' => 'Hạng nhất',
+                    default => 'Chưa xác định',
+                };
+
+                // 6. Dữ liệu trả về cho frontend.
                 $flight = [
                     'MaChuyenBay' => $offerId,
 
@@ -306,108 +349,119 @@ class DuffelFlightController extends Controller
 
                     'TenHang' => $outbound['TenHang'],
 
-                    'SoHieuChuyenBay' => $outbound['SoHieuChuyenBay'],
+                    'SoHieuChuyenBay' =>
+                        $outbound['SoHieuChuyenBay'],
 
-                    // Chiều đi
-                    'GioKhoiHanh' => $outbound['GioKhoiHanh'],
+                    // Chiều đi.
+                    'GioKhoiHanh' =>
+                        $outbound['GioKhoiHanh'],
 
-                    'GioDen' => $outbound['GioDen'],
+                    'GioDen' =>
+                        $outbound['GioDen'],
 
                     'IATADi' => $outbound['IATADi'],
 
                     'IATADen' => $outbound['IATADen'],
 
-                    'TenSanBayDi' => $outbound['TenSanBayDi'],
+                    'TenSanBayDi' =>
+                        $outbound['TenSanBayDi'],
 
-                    'TenSanBayDen' => $outbound['TenSanBayDen'],
+                    'TenSanBayDen' =>
+                        $outbound['TenSanBayDen'],
 
                     'SoChang' => $outbound['SoChang'],
 
                     'SoDiemDung' => $outbound['SoDiemDung'],
 
-                    'CacChangBay' => $outbound['CacChangBay'],
+                    'CacChangBay' =>
+                        $outbound['CacChangBay'],
 
-                    // Chiều về
+                    // Chiều về.
                     'ChieuVe' => $returnDetails,
 
-                    // Loại hành trình
-                    'LoaiHanhTrinh' => $isRoundTrip ? 'round_trip' : 'one_way',
+                    // Hành trình.
+                    'LoaiHanhTrinh' =>
+                        $isRoundTrip ? 'round_trip' : 'one_way',
 
-                    // Trạng thái
                     'TrangThai' => 'Scheduled',
 
-                    // Giá
-                    'TienTe' => $currency,
-
-                    'TongGia' => $totalAmount,
-
-                    // Toàn bộ dữ liệu các chiều từ Duffel
                     'HanhTrinh' => $offerSlices,
 
-                    // Offer gốc để sử dụng khi đặt vé
-                    'OfferGoc' => $offer,
+                    // Giá gốc.
+                    'GiaGoc' => $conversion['original_amount'],
 
-                    // Thông tin hạng vé
+                    'TienTeGoc' => $originalCurrency,
+
+                    // Giá hiển thị.
+                    'TienTe' => $displayCurrency,
+
+                    'TongGia' => $displayAmount,
+
+                    'TyGia' => $conversion['exchange_rate'],
+
+                    'NguonTyGia' => $conversion['rate_provider'],
+
+                    'ThoiGianCapNhatTyGia' =>
+                        $conversion['rate_updated_at'],
+
+                    'TyGiaDuPhong' =>
+                        $conversion['is_stale'],
+
+                    // Hạng vé.
                     'GiaVe' => [
                         [
                             'MaGiaVe' => $offerId,
 
-                            'TenHangVe' => match ($cabinClass) {
-                                'economy' => 'Phổ thông',
-                                'premium_economy' => 'Phổ thông đặc biệt',
-                                'business' => 'Thương gia',
-                                'first' => 'VIP / Hạng nhất',
-                                default => 'Chưa xác định',
-                            },
+                            'TenHangVe' => $fareName,
 
-                            'GiaVe' => $totalAmount,
+                            'GiaVe' => $displayAmount,
 
-                            'TienTe' => $currency,
+                            'TienTe' => $displayCurrency,
+
+                            'GiaGoc' =>
+                                $conversion['original_amount'],
+
+                            'TienTeGoc' => $originalCurrency,
 
                             'HanhLyKg' => null,
 
                             'SoGheConTrong' => null,
                         ],
                     ],
+
+                    // Giữ nguyên Offer để đặt vé.
+                    'OfferGoc' => $offer,
                 ];
 
                 $flights[] = $flight;
             }
 
-            // =========================================
-            // 9. GHI LOG KIỂM TRA
-            // =========================================
-
+            // 7. Log.
             Log::info('Duffel flight search completed', [
                 'from' => $from,
                 'to' => $to,
-                'departure' => $request->departure,
+                'departure' => $request->input('departure'),
                 'return_date' => $returnDate,
                 'is_round_trip' => $isRoundTrip,
                 'cabin_class' => $cabinClass,
+                'passenger_count' => $passengerCount,
                 'offer_count' => count($offers),
                 'flight_count' => count($flights),
             ]);
 
-            // =========================================
-            // 10. TRẢ KẾT QUẢ
-            // =========================================
-
+            // 8. Trả kết quả.
             return response()->json([
                 'success' => true,
-
                 'message' => 'Tìm chuyến bay thành công.',
-
                 'total' => count($flights),
-
-                'trip_type' => $isRoundTrip ? 'round_trip' : 'one_way',
-
+                'trip_type' =>
+                    $isRoundTrip ? 'round_trip' : 'one_way',
                 'cabin_class' => $cabinClass,
-
+                'passengers' => $passengerCount,
                 'data' => $flights,
             ]);
 
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             Log::error('Duffel search exception', [
                 'message' => $e->getMessage(),
                 'file' => $e->getFile(),
@@ -416,7 +470,7 @@ class DuffelFlightController extends Controller
 
             return response()->json([
                 'success' => false,
-                'message' => 'Lỗi kết nối Duffel API.',
+                'message' => 'Lỗi kết nối hoặc xử lý dữ liệu Duffel API.',
             ], 500);
         }
     }

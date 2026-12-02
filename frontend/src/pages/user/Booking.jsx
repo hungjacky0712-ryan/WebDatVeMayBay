@@ -20,7 +20,7 @@ export default function Booking() {
   const flight = location.state?.flight;
 
   const passengerCount = Math.min(
-    10,
+    9,
     Math.max(1, Number(flight?.passengerCount) || 1)
   );
 
@@ -51,26 +51,27 @@ export default function Booking() {
     setError("");
 
     if (!flight?.offer_id) {
-      setError(
-        "Không tìm thấy thông tin chuyến bay. Vui lòng tìm và chọn chuyến bay lại."
-      );
+      setError("Không tìm thấy chuyến bay. Vui lòng chọn chuyến bay lại.");
       return;
     }
 
     if (
       !Number.isInteger(passengerCount) ||
       passengerCount < 1 ||
-      passengerCount > 10 ||
+      passengerCount > 9 ||
       passengers.length !== passengerCount
     ) {
-      setError("Số lượng hành khách không hợp lệ. Vui lòng tìm chuyến bay lại.");
+      setError("Số lượng hành khách không hợp lệ.");
       return;
     }
 
     const token = sessionStorage.getItem("customer_token");
 
     if (!token) {
-      setError("Vui lòng đăng nhập tài khoản khách hàng trước khi đặt vé.");
+      navigate("/login", {
+        replace: true,
+        state: { from: "/user/booking" },
+      });
       return;
     }
 
@@ -94,6 +95,11 @@ export default function Booking() {
       return;
     }
 
+    if (!contact.EmailLienHe.trim() || !contact.SDTLienHe.trim()) {
+      setError("Vui lòng nhập đầy đủ thông tin liên hệ.");
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -113,17 +119,21 @@ export default function Booking() {
             QuocTich: p.QuocTich.trim(),
           })),
           passenger_count: passengerCount,
-          contact,
+          contact: {
+            EmailLienHe: contact.EmailLienHe.trim(),
+            SDTLienHe: contact.SDTLienHe.trim(),
+          },
         }),
       });
 
       const result = await response.json();
 
-      if (!response.ok || !result.success) {
+      if (!response.ok || !result.success || !result.data?.MaDatVe) {
         throw new Error(result.message || "Không thể tạo đặt chỗ.");
       }
 
       navigate("/user/payment", {
+        replace: true,
         state: {
           booking: result.data,
         },
@@ -149,9 +159,12 @@ export default function Booking() {
       </header>
 
       {!flight ? (
-        <p className="booking-alert">
-          Chưa có chuyến bay được chọn. Hãy quay lại trang tìm chuyến bay.
-        </p>
+        <section className="booking-alert">
+          <p>Chưa có chuyến bay được chọn.</p>
+          <button type="button" onClick={() => navigate("/user/flights")}>
+            Quay lại tìm chuyến bay
+          </button>
+        </section>
       ) : (
         <>
           <section className="booking-flight">
@@ -167,21 +180,15 @@ export default function Booking() {
               Số hành khách: <strong>{passengerCount}</strong>
             </p>
             <p>
-              Tổng giá:{" "}
-              {money(flight.TongGia, flight.TienTe || "VND")}
+              Tổng giá: {money(flight.TongGia, flight.TienTe || "VND")}
             </p>
           </section>
 
           <form className="booking-form" onSubmit={submitBooking}>
-            <h2>
-              Thông tin hành khách ({passengerCount} người)
-            </h2>
+            <h2>Thông tin hành khách ({passengerCount} người)</h2>
 
             {passengers.map((passenger, index) => (
-              <fieldset
-                className="booking-passenger"
-                key={index}
-              >
+              <fieldset className="booking-passenger" key={index}>
                 <legend>Hành khách {index + 1}</legend>
 
                 <label>
@@ -191,7 +198,7 @@ export default function Booking() {
                     value={passenger.HoTen}
                     onChange={(e) => updatePassenger(index, e)}
                     required
-                    maxLength="100"
+                    maxLength={100}
                   />
                 </label>
 
@@ -202,7 +209,7 @@ export default function Booking() {
                     value={passenger.CCCD}
                     onChange={(e) => updatePassenger(index, e)}
                     required
-                    maxLength="20"
+                    maxLength={20}
                   />
                 </label>
 
@@ -237,7 +244,7 @@ export default function Booking() {
                     value={passenger.QuocTich}
                     onChange={(e) => updatePassenger(index, e)}
                     required
-                    maxLength="50"
+                    maxLength={50}
                   />
                 </label>
               </fieldset>
@@ -251,35 +258,36 @@ export default function Booking() {
                 type="email"
                 value={contact.EmailLienHe}
                 onChange={(e) =>
-                  setContact({
-                    ...contact,
+                  setContact((prev) => ({
+                    ...prev,
                     EmailLienHe: e.target.value,
-                  })
+                  }))
                 }
                 required
-                maxLength="100"
+                maxLength={100}
               />
             </label>
 
             <label>
               Số điện thoại
               <input
+                type="tel"
                 value={contact.SDTLienHe}
                 onChange={(e) =>
-                  setContact({
-                    ...contact,
+                  setContact((prev) => ({
+                    ...prev,
                     SDTLienHe: e.target.value,
-                  })
+                  }))
                 }
                 required
-                maxLength="15"
+                maxLength={15}
               />
             </label>
 
             {error && <p className="booking-alert">{error}</p>}
 
             <button type="submit" disabled={loading}>
-              {loading ? "Đang xử lý..." : "Tiếp tục đặt vé"}
+              {loading ? "Đang tạo đặt chỗ..." : "Tiếp tục đặt vé"}
             </button>
           </form>
         </>
