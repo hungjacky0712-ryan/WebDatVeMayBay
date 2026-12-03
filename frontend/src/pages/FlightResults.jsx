@@ -201,10 +201,20 @@ function FlightResults() {
 console.log("THÔNG TIN CHIỀU VỀ:", result.data?.[0]?.ChieuVe);
 
         if (!response.ok || !result.success) {
-          throw new Error(
-            result.message || "Không thể tìm chuyến bay từ Duffel."
-          );
-        }
+  const validationErrors = result.errors
+    ? Object.entries(result.errors)
+        .map(([field, messages]) =>
+          `${field}: ${messages.join(", ")}`
+        )
+        .join("\n")
+    : "";
+
+  throw new Error(
+    validationErrors
+      ? `${result.message}\n${validationErrors}`
+      : result.message || "Không thể tìm chuyến bay từ Duffel."
+  );
+}
 
         if (!cancelled) {
           const data = Array.isArray(result.data)
