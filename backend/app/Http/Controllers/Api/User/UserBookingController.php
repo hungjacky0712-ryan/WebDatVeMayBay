@@ -175,24 +175,38 @@ class UserBookingController extends Controller
             );
 
             if (!$offerResponse->successful()) {
+                $duffelError = $offerResponse->json('errors.0.code');
+
                 Log::warning('Duffel get offer failed', [
                     'status' => $offerResponse->status(),
                     'offer_id' => $offerId,
+                    'error_code' => $duffelError,
                     'response' => $offerResponse->json(),
                 ]);
 
+                if ($duffelError === 'offer_no_longer_available') {
+                    return response()->json([
+                        'success' => false,
+                        'error_code' => 'OFFER_NO_LONGER_AVAILABLE',
+                        'message' => 'Chuyến bay bạn chọn không còn khả dụng. Vui lòng tìm kiếm và chọn chuyến bay khác.',
+                        'retry_search' => true,
+                    ], 409);
+                }
+
                 return response()->json([
                     'success' => false,
-                    'message' => 'Không thể lấy thông tin chuyến bay từ Duffel. Offer có thể đã hết hạn.',
+                    'message' => 'Không thể xác minh chuyến bay với Duffel. Vui lòng thử lại.',
+                    'duffel_status' => $offerResponse->status(),
                 ], 502);
             }
 
+            // Lấy dữ liệu Offer sau khi xác minh thành công.
             $offer = $offerResponse->json('data');
 
             if (!$offer || empty($offer['id'])) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Duffel không trả về Offer hợp lệ.',
+                    'message' => 'Duffel không trả về thông tin chuyến bay hợp lệ.',
                 ], 502);
             }
 
