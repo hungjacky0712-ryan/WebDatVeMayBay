@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api\User;
 
 use App\Http\Controllers\Controller;
 use App\Services\CurrencyRateService;
+use Carbon\Carbon;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -16,12 +17,98 @@ use Throwable;
 class UserBookingController extends Controller
 {
     /**
-     * Quy đổi tiền tệ về VND, không cộng phụ thu.
+     * Kiểm tra tên theo bộ ký tự Duffel chấp nhận.
+     *
+     * Không tự động xóa dấu hoặc chuyển đổi tên.
+     * Mỗi phần FamilyName/GivenName tối đa 20 ký tự.
      */
-    private function convertToVnd(float $amount, string $currency): array
+    private function isValidDuffelName(string $name): bool
     {
+        $name = trim(
+            preg_replace('/\s+/u', ' ', $name) ?? ''
+        );
+
+        if (
+            $name === '' ||
+            mb_strlen($name, 'UTF-8') > 20
+        ) {
+            return false;
+        }
+
+        $excludedCharacters = [
+            'Æ', 'æ',
+            'Ĳ', 'ĳ',
+            'Œ', 'œ',
+            'Þ', 'ð',
+        ];
+
+        $characters = preg_split(
+            '//u',
+            $name,
+            -1,
+            PREG_SPLIT_NO_EMPTY
+        );
+
+        if ($characters === false) {
+            return false;
+        }
+
+        foreach ($characters as $character) {
+            if (in_array(
+                $character,
+                [' ', '-', "'"],
+                true
+            )) {
+                continue;
+            }
+
+            if (in_array(
+                $character,
+                $excludedCharacters,
+                true
+            )) {
+                return false;
+            }
+
+            $codePoint = mb_ord($character, 'UTF-8');
+
+            $isAllowedLetter =
+                ($codePoint >= 0x0041 && $codePoint <= 0x005A) ||
+                ($codePoint >= 0x0061 && $codePoint <= 0x007A) ||
+                ($codePoint >= 0x00C0 && $codePoint <= 0x00D6) ||
+                ($codePoint >= 0x00D8 && $codePoint <= 0x00F6) ||
+                ($codePoint >= 0x00F8 && $codePoint <= 0x00FF) ||
+                ($codePoint >= 0x0100 && $codePoint <= 0x017F);
+
+            if (!$isAllowedLetter) {
+                return false;
+            }
+        }
+
+        return true;
+    }
+
+    /**
+     * Chuẩn hóa khoảng trắng trong tên.
+     */
+    private function normalizeName(string $name): string
+    {
+        return trim(
+            preg_replace('/\s+/u', ' ', $name) ?? ''
+        );
+    }
+
+    /**
+     * Quy đổi tiền tệ về VND.
+     */
+    private function convertToVnd(
+        float $amount,
+        string $currency
+    ): array {
         if (!is_finite($amount) || $amount <= 0) {
-            throw new RuntimeException('Tổng tiền Duffel không hợp lệ.');
+            throw new RuntimeException(
+                'Tổng tiền Duffel không hợp lệ.'
+            );
         }
 
         $currency = strtoupper(trim($currency));
@@ -73,13 +160,44 @@ class UserBookingController extends Controller
      */
     private function makeBookingReference(array $order): string
     {
-        $reference = trim((string) ($order['booking_reference'] ?? ''));
+        $reference = trim(
+            (string) ($order['booking_reference'] ?? '')
+        );
 
-        if ($reference !== '' && strlen($reference) <= 10) {
+        if (
+            $reference !== '' &&
+            strlen($reference) <= 10
+        ) {
             return $reference;
         }
 
         return strtoupper(Str::random(10));
+    }
+
+    /**
+     * Chuẩn hóa số điện thoại về định dạng quốc tế.
+     */
+    private function normalizePhone(string $phone): ?string
+    {
+        $phone = preg_replace(
+            '/[\s().-]/',
+            '',
+            trim($phone)
+        ) ?? '';
+
+        if (str_starts_with($phone, '0')) {
+            $phone = '+84' . substr($phone, 1);
+        } elseif (str_starts_with($phone, '84')) {
+            $phone = '+' . $phone;
+        } elseif (!str_starts_with($phone, '+')) {
+            $phone = '+' . $phone;
+        }
+
+        if (!preg_match('/^\+[1-9][0-9]{7,14}$/', $phone)) {
+            return null;
+        }
+
+        return $phone;
     }
 
     /**
@@ -96,19 +214,34 @@ class UserBookingController extends Controller
             ], 403);
         }
 
+        // 1. Kiểm tra dữ liệu frontend gửi lên.
         $validator = Validator::make($request->all(), [
             'offer_id' => 'required|string|max:255',
 
             'passengers' => 'required|array|min:1|max:9',
 
-            'passengers.*.HoTen' => 'required|string|max:100',
-            'passengers.*.CCCD' => 'required|string|max:20',
-            'passengers.*.NgaySinh' => 'required|date_format:Y-m-d|before:today',
-            'passengers.*.GioiTinh' => 'required|in:Nam,Nữ,male,female,m,f',
-            'passengers.*.QuocTich' => 'nullable|string|max:50',
+            'passenger_count' => 'sometimes|integer|min:1|max:9',
 
-            'contact.EmailLienHe' => 'required|email|max:100',
-            'contact.SDTLienHe' => 'required|string|max:30',
+            'passengers.*.FamilyName' => 'required|string|max:20',
+
+            'passengers.*.GivenName' => 'required|string|max:20',
+
+            'passengers.*.CCCD' => 'required|string|max:20',
+
+            'passengers.*.NgaySinh' =>
+                'required|date_format:Y-m-d|before:today',
+
+            'passengers.*.GioiTinh' =>
+                'required|in:Nam,Nữ,male,female,m,f',
+
+            'passengers.*.QuocTich' =>
+                'required|string|max:50',
+
+            'contact.EmailLienHe' =>
+                'required|email|max:100',
+
+            'contact.SDTLienHe' =>
+                'required|string|max:30',
         ]);
 
         if ($validator->fails()) {
@@ -119,34 +252,135 @@ class UserBookingController extends Controller
             ], 422);
         }
 
-        $token = config('services.duffel.token');
-        $baseUrl = rtrim(
-            config('services.duffel.base_url') ?? '',
-            '/'
+        $offerId = trim(
+            $request->input('offer_id')
         );
 
-        if (!$token || !$baseUrl) {
-            return response()->json([
-                'success' => false,
-                'message' => 'Chưa cấu hình Duffel API.',
-            ], 500);
-        }
-
-        $offerId = trim($request->input('offer_id'));
         $contact = $request->input('contact');
+
         $passengers = $request->input('passengers');
 
-        // Kiểm tra CCCD không bị lặp trong cùng đơn.
-        $identities = array_column($passengers, 'CCCD');
+        // 2. Kiểm tra số lượng hành khách.
+        $passengerCount = count($passengers);
 
-        if (count($identities) !== count(array_unique($identities))) {
+        if (
+            $request->filled('passenger_count') &&
+            (int) $request->input('passenger_count') !== $passengerCount
+        ) {
             return response()->json([
                 'success' => false,
-                'message' => 'Thông tin CCCD của hành khách không được trùng nhau.',
+                'message' => 'Số lượng hành khách gửi lên không khớp với danh sách thông tin.',
             ], 422);
         }
 
-        // Kiểm tra đơn trùng đang chờ thanh toán.
+        // 3. Chuẩn hóa thông tin liên hệ.
+        $contact['EmailLienHe'] = trim(
+            $contact['EmailLienHe']
+        );
+
+        $contact['SDTLienHe'] = trim(
+            $contact['SDTLienHe']
+        );
+
+        $phone = $this->normalizePhone(
+            $contact['SDTLienHe']
+        );
+
+        if (!$phone) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Số điện thoại liên hệ không hợp lệ. Vui lòng kiểm tra lại mã quốc gia và số điện thoại.',
+            ], 422);
+        }
+
+        $contact['SDTLienHe'] = $phone;
+
+        // 4. Chuẩn hóa tên và thông tin hành khách.
+        foreach ($passengers as &$passenger) {
+            $passenger['FamilyName'] = $this->normalizeName(
+                $passenger['FamilyName']
+            );
+
+            $passenger['GivenName'] = $this->normalizeName(
+                $passenger['GivenName']
+            );
+
+            $passenger['CCCD'] = trim(
+                $passenger['CCCD']
+            );
+
+            $passenger['QuocTich'] = trim(
+                $passenger['QuocTich']
+            );
+
+            // Giữ nguyên cột HoTen hiện có trong database.
+            // Không dùng chuỗi này để phân tách tên gửi Duffel.
+            $passenger['HoTen'] = trim(
+                $passenger['FamilyName'] . ' ' .
+                $passenger['GivenName']
+            );
+        }
+
+        unset($passenger);
+
+        // 5. Kiểm tra định dạng họ và tên từng hành khách.
+        foreach ($passengers as $index => $passenger) {
+            if (
+                !$this->isValidDuffelName(
+                    $passenger['FamilyName']
+                ) ||
+                !$this->isValidDuffelName(
+                    $passenger['GivenName']
+                )
+            ) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Họ hoặc tên không đúng định dạng Duffel. Vui lòng kiểm tra giấy tờ đi lại và nhập lại.',
+                    'invalid_passenger' => $index + 1,
+                ], 422);
+            }
+        }
+
+        // 6. Kiểm tra CCCD/hộ chiếu không trùng trong cùng đơn.
+        $identities = array_map(
+            fn ($passenger) => strtoupper(
+                $passenger['CCCD']
+            ),
+            $passengers
+        );
+
+        if (
+            count($identities) !==
+            count(array_unique($identities))
+        ) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Số CCCD hoặc hộ chiếu của các hành khách không được trùng nhau.',
+            ], 422);
+        }
+
+        // 7. Duffel không hỗ trợ hai hành khách trùng cả họ và tên.
+        $fullNameKeys = [];
+
+        foreach ($passengers as $passenger) {
+            $fullNameKeys[] = mb_strtolower(
+                $passenger['FamilyName'] . '|' .
+                $passenger['GivenName'],
+                'UTF-8'
+            );
+        }
+
+        if (
+            count($fullNameKeys) !==
+            count(array_unique($fullNameKeys))
+        ) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Có hành khách trùng cả họ và tên. Vui lòng kiểm tra và nhập đầy đủ tên đệm nếu cần.',
+            ], 422);
+        }
+
+        // 8. Kiểm tra đơn trùng đang chờ thanh toán.
         $existingBooking = DB::table('DatVe')
             ->where('MaNguoiDung', $user->MaNguoiDung)
             ->where('MaOfferDuffel', $offerId)
@@ -160,7 +394,25 @@ class UserBookingController extends Controller
             ], 409);
         }
 
+        // 9. Kiểm tra cấu hình Duffel.
+        $token = config('services.duffel.token');
+
+        $baseUrl = rtrim(
+            config('services.duffel.base_url') ?? '',
+            '/'
+        );
+
+        if (!$token || !$baseUrl) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Chưa cấu hình Duffel API.',
+            ], 500);
+        }
+
+        $createdOrderId = null;
+
         try {
+            // 10. Khởi tạo HTTP Client Duffel.
             $client = Http::withToken($token)
                 ->acceptJson()
                 ->withHeaders([
@@ -169,22 +421,28 @@ class UserBookingController extends Controller
                 ->connectTimeout(10)
                 ->timeout(30);
 
-            // 1. Lấy thông tin Offer trực tiếp từ Duffel.
+            // 11. Lấy Offer mới nhất từ Duffel.
             $offerResponse = $client->get(
-                $baseUrl . '/air/offers/' . urlencode($offerId)
+                $baseUrl . '/air/offers/' . rawurlencode($offerId)
             );
 
             if (!$offerResponse->successful()) {
-                $duffelError = $offerResponse->json('errors.0.code');
+                $duffelError = $offerResponse->json(
+                    'errors.0.code'
+                );
 
                 Log::warning('Duffel get offer failed', [
-                    'status' => $offerResponse->status(),
-                    'offer_id' => $offerId,
-                    'error_code' => $duffelError,
-                    'response' => $offerResponse->json(),
-                ]);
+    'status' => $offerResponse->status(),
+    'offer_id' => $offerId,
+    'errors' => $offerResponse->json('errors'),
+    'request_id' => $offerResponse->json('meta.request_id'),
+    'checked_at' => now()->toIso8601String(),
+]);
 
-                if ($duffelError === 'offer_no_longer_available') {
+                if (
+                    $duffelError ===
+                    'offer_no_longer_available'
+                ) {
                     return response()->json([
                         'success' => false,
                         'error_code' => 'OFFER_NO_LONGER_AVAILABLE',
@@ -200,78 +458,268 @@ class UserBookingController extends Controller
                 ], 502);
             }
 
-            // Lấy dữ liệu Offer sau khi xác minh thành công.
             $offer = $offerResponse->json('data');
 
-            if (!$offer || empty($offer['id'])) {
+            if (
+                !is_array($offer) ||
+                empty($offer['id']) ||
+                $offer['id'] !== $offerId
+            ) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Duffel không trả về thông tin chuyến bay hợp lệ.',
                 ], 502);
             }
 
-            // 2. Kiểm tra khả năng giữ chỗ.
+            // 12. Kiểm tra thời hạn Offer.
+            if (!empty($offer['expires_at'])) {
+                try {
+                    $expiresAt = Carbon::parse(
+                        $offer['expires_at']
+                    );
+                } catch (Throwable $e) {
+                    Log::warning('Duffel offer expiry invalid', [
+                        'offer_id' => $offerId,
+                    ]);
+
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Không xác định được thời hạn Offer. Vui lòng tìm kiếm lại chuyến bay.',
+                    ], 502);
+                }
+
+                if ($expiresAt->isPast()) {
+                    return response()->json([
+                        'success' => false,
+                        'error_code' => 'OFFER_NO_LONGER_AVAILABLE',
+                        'message' => 'Offer đã hết thời hạn giữ giá. Vui lòng tìm kiếm chuyến bay mới.',
+                        'retry_search' => true,
+                    ], 409);
+                }
+            }
+
+            // 13. Kiểm tra yêu cầu thanh toán của Offer.
+            $paymentRequirements =
+                $offer['payment_requirements'] ?? [];
+
             $requiresInstantPayment =
-                $offer['payment_requirements']['requires_instant_payment']
+                $paymentRequirements['requires_instant_payment']
                 ?? true;
 
             if ($requiresInstantPayment) {
                 return response()->json([
                     'success' => false,
-                    'message' => 'Chuyến bay yêu cầu thanh toán ngay. Hiện chưa thể tạo đơn giữ chỗ cho Offer này.',
+                    'message' => 'Chuyến bay yêu cầu thanh toán ngay, không hỗ trợ tạo đơn HOLD. Vui lòng chọn Offer khác.',
                 ], 422);
             }
 
-            // 3. Kiểm tra tỷ giá trước khi tạo HOLD.
-            $offerCurrency = strtoupper(
-                $offer['total_currency'] ?? ''
-            );
-
-            $this->prepareExchangeRate($offerCurrency);
-
-            // 4. Chuẩn hóa số điện thoại.
-            $phone = preg_replace(
-                '/[\s().-]/',
-                '',
-                $contact['SDTLienHe']
-            );
-
-            if (str_starts_with($phone, '0')) {
-                $phone = '+84' . substr($phone, 1);
-            } elseif (str_starts_with($phone, '84')) {
-                $phone = '+' . $phone;
-            } elseif (!str_starts_with($phone, '+')) {
-                $phone = '+' . $phone;
-            }
-
-            if (strlen($phone) > 15) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Số điện thoại sau khi chuẩn hóa vượt quá 15 ký tự.',
-                ], 422);
-            }
-
-            // 5. Chuẩn hóa hành khách theo định dạng Duffel.
-            $duffelPassengers = [];
-
-            foreach ($passengers as $passenger) {
-                $fullName = trim(
-                    preg_replace('/\s+/u', ' ', $passenger['HoTen'])
-                );
-
-                $nameParts = preg_split('/\s+/u', $fullName);
-
-                if (count($nameParts) < 2) {
+            if (!empty($paymentRequirements['payment_required_by'])) {
+                try {
+                    $paymentRequiredBy = Carbon::parse(
+                        $paymentRequirements['payment_required_by']
+                    );
+                } catch (Throwable $e) {
                     return response()->json([
                         'success' => false,
-                        'message' => 'Họ tên hành khách phải có đầy đủ họ và tên.',
+                        'message' => 'Không xác định được thời hạn thanh toán của Offer.',
+                    ], 502);
+                }
+
+                if ($paymentRequiredBy->isPast()) {
+                    return response()->json([
+                        'success' => false,
+                        'error_code' => 'OFFER_NO_LONGER_AVAILABLE',
+                        'message' => 'Thời hạn thanh toán của Offer đã hết. Vui lòng tìm kiếm chuyến bay mới.',
+                        'retry_search' => true,
+                    ], 409);
+                }
+            }
+
+            // 14. Kiểm tra yêu cầu giấy tờ.
+            // Form hiện tại chỉ nhận CCCD/hộ chiếu dạng số,
+            // chưa có đủ thông tin passport để gửi identity_documents.
+            if (
+                ($offer['passenger_identity_documents_required'] ?? false)
+                === true
+            ) {
+                return response()->json([
+                    'success' => false,
+                    'error_code' => 'PASSPORT_DOCUMENT_REQUIRED',
+                    'message' => 'Offer này yêu cầu thông tin hộ chiếu của từng hành khách. Biểu mẫu hiện tại chưa thu thập đủ thông tin hộ chiếu nên chưa thể tạo đơn. Vui lòng chọn chuyến bay khác.',
+                ], 422);
+            }
+
+            // 15. Kiểm tra loại tiền tệ.
+            $offerCurrency = strtoupper(
+                trim((string) ($offer['total_currency'] ?? ''))
+            );
+
+            if ($offerCurrency === '') {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Duffel không trả về loại tiền tệ hợp lệ.',
+                ], 502);
+            }
+
+            // Đảm bảo tỷ giá đã sẵn sàng trước khi tạo Order.
+            $this->prepareExchangeRate($offerCurrency);
+
+            // 16. Kiểm tra danh sách hành khách trong Offer.
+            $offerPassengers = $offer['passengers'] ?? [];
+
+            if (
+                !is_array($offerPassengers) ||
+                count($offerPassengers) !== $passengerCount
+            ) {
+                Log::warning(
+                    'Duffel offer passenger count mismatch',
+                    [
+                        'offer_id' => $offerId,
+                        'offer_passenger_count' =>
+                            is_array($offerPassengers)
+                                ? count($offerPassengers)
+                                : null,
+                        'booking_passenger_count' =>
+                            $passengerCount,
+                    ]
+                );
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Số lượng hành khách của Offer không khớp. Vui lòng tìm kiếm chuyến bay lại với đúng số lượng hành khách.',
+                ], 409);
+            }
+
+            $offerPassengers = array_values(
+                $offerPassengers
+            );
+
+            $duffelPassengerIds = [];
+
+            foreach ($offerPassengers as $offerPassenger) {
+                $passengerId = trim(
+                    (string) ($offerPassenger['id'] ?? '')
+                );
+
+                if (
+                    $passengerId === '' ||
+                    !str_starts_with($passengerId, 'pas_')
+                ) {
+                    Log::warning(
+                        'Duffel passenger ID missing or invalid',
+                        [
+                            'offer_id' => $offerId,
+                        ]
+                    );
+
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Không xác định được ID hành khách hợp lệ từ Duffel. Vui lòng tìm kiếm chuyến bay lại.',
+                    ], 409);
+                }
+
+                $passengerType = $offerPassenger['type'] ?? null;
+
+                // Flight search hiện tạo tất cả hành khách là adult.
+                if ($passengerType !== 'adult') {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Luồng tìm kiếm hiện tại chỉ hỗ trợ hành khách người lớn. Chưa thể đặt Offer có hành khách thuộc nhóm tuổi khác.',
                     ], 422);
                 }
 
-                $familyName = array_shift($nameParts);
-                $givenName = implode(' ', $nameParts);
+                $duffelPassengerIds[] = $passengerId;
+            }
 
-                $gender = mb_strtolower($passenger['GioiTinh']);
+            if (
+                count($duffelPassengerIds) !==
+                count(array_unique($duffelPassengerIds))
+            ) {
+                Log::warning(
+                    'Duffel passenger IDs are duplicated',
+                    [
+                        'offer_id' => $offerId,
+                    ]
+                );
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'ID hành khách từ Duffel bị trùng. Vui lòng tìm kiếm chuyến bay lại.',
+                ], 409);
+            }
+
+            // 17. Kiểm tra ngày khởi hành để đối chiếu ngày sinh.
+            $departureAt = data_get(
+                $offer,
+                'slices.0.segments.0.departing_at'
+            );
+
+            if (!$departureAt) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Offer không có thông tin ngày khởi hành hợp lệ.',
+                ], 502);
+            }
+
+            try {
+                $departureDate = Carbon::parse(
+                    $departureAt
+                )->startOfDay();
+            } catch (Throwable $e) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Không xác định được ngày khởi hành của Offer.',
+                ], 502);
+            }
+
+            // 18. Kiểm tra tuổi và định dạng tên từng hành khách.
+            $duffelPassengers = [];
+
+            foreach ($passengers as $index => $passenger) {
+                $familyName = $passenger['FamilyName'];
+                $givenName = $passenger['GivenName'];
+
+                if (
+                    !$this->isValidDuffelName($familyName) ||
+                    !$this->isValidDuffelName($givenName)
+                ) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Họ hoặc tên hành khách không đúng định dạng Duffel. Vui lòng kiểm tra giấy tờ đi lại; không tự ý xóa dấu hoặc thay đổi tên.',
+                        'invalid_passenger' => $index + 1,
+                    ], 422);
+                }
+
+                $birthDate = Carbon::createFromFormat(
+                    'Y-m-d',
+                    $passenger['NgaySinh']
+                )->startOfDay();
+
+                if ($birthDate->greaterThanOrEqualTo($departureDate)) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Ngày sinh của hành khách không hợp lệ so với ngày khởi hành.',
+                        'invalid_passenger' => $index + 1,
+                    ], 422);
+                }
+
+                $ageAtDeparture = (int) $birthDate->diffInYears(
+                    $departureDate
+                );
+
+                // Search hiện sử dụng type=adult cho tất cả hành khách.
+                if ($ageAtDeparture < 18) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Luồng tìm kiếm hiện tại chỉ hỗ trợ hành khách từ đủ 18 tuổi tại ngày khởi hành. Chưa hỗ trợ đặt vé trẻ em.',
+                        'invalid_passenger' => $index + 1,
+                    ], 422);
+                }
+
+                $gender = mb_strtolower(
+                    trim($passenger['GioiTinh']),
+                    'UTF-8'
+                );
 
                 $isMale = in_array(
                     $gender,
@@ -279,77 +727,130 @@ class UserBookingController extends Controller
                     true
                 );
 
+                // ID hành khách lấy trực tiếp từ Offer Duffel.
+                // Không nhận ID do frontend tự gửi.
                 $duffelPassengers[] = [
+                    'id' => $duffelPassengerIds[$index],
+
                     'type' => 'adult',
+
                     'title' => $isMale ? 'mr' : 'ms',
+
                     'given_name' => $givenName,
+
                     'family_name' => $familyName,
+
                     'born_on' => $passenger['NgaySinh'],
+
                     'gender' => $isMale ? 'm' : 'f',
+
                     'email' => $contact['EmailLienHe'],
+
                     'phone_number' => $phone,
                 ];
             }
 
-            // 6. Tạo đơn HOLD trên Duffel.
+            // 19. Tạo đơn HOLD trên Duffel.
+            // Không gửi payments khi type = hold.
             $orderResponse = $client->post(
                 $baseUrl . '/air/orders',
                 [
                     'data' => [
                         'type' => 'hold',
-                        'selected_offers' => [$offerId],
+
+                        'selected_offers' => [
+                            $offerId,
+                        ],
+
                         'passengers' => $duffelPassengers,
                     ],
                 ]
             );
 
             if (!$orderResponse->successful()) {
+                $duffelErrors = $orderResponse->json(
+                    'errors'
+                ) ?? [];
+
                 Log::warning('Duffel create order failed', [
                     'status' => $orderResponse->status(),
                     'offer_id' => $offerId,
-                    'response' => $orderResponse->json(),
+                    'errors' => $duffelErrors,
+                    'request_id' => $orderResponse->json(
+                        'meta.request_id'
+                    ),
                 ]);
+
+                if ($orderResponse->status() === 422) {
+                    return response()->json([
+                        'success' => false,
+                        'message' => 'Duffel từ chối dữ liệu tạo đơn. Vui lòng kiểm tra thông tin họ tên và hành khách.',
+                        'errors' => $duffelErrors,
+                    ], 422);
+                }
 
                 return response()->json([
                     'success' => false,
                     'message' => 'Duffel không thể tạo đơn giữ chỗ.',
                     'duffel_status' => $orderResponse->status(),
-                    'error' => $orderResponse->json(),
+                    'errors' => $duffelErrors,
                 ], 502);
             }
 
             $order = $orderResponse->json('data');
 
-            if (empty($order['id'])) {
-                return response()->json([
-                    'success' => false,
-                    'message' => 'Duffel chưa trả về mã đơn hàng hợp lệ.',
-                ], 502);
-            }
-
-            // 7. Xác nhận trạng thái thanh toán của Order.
-            $awaitingPayment =
-                $order['payment_status']['awaiting_payment'] ?? false;
-
-            if (!$awaitingPayment) {
-                Log::warning('Duffel order is not awaiting payment', [
-                    'order_id' => $order['id'],
-                    'payment_status' => $order['payment_status'] ?? null,
+            if (
+                !is_array($order) ||
+                empty($order['id'])
+            ) {
+                Log::error('Duffel order response missing ID', [
+                    'offer_id' => $offerId,
+                    'request_id' => $orderResponse->json(
+                        'meta.request_id'
+                    ),
                 ]);
 
                 return response()->json([
                     'success' => false,
-                    'message' => 'Đơn Duffel không ở trạng thái chờ thanh toán. Cần kiểm tra Order trước khi tiếp tục.',
-                ], 422);
+                    'message' => 'Duffel chưa trả về mã đơn hàng hợp lệ. Cần kiểm tra lại trạng thái Order trước khi thử đặt lại.',
+                ], 502);
             }
 
-            // 8. Lấy tổng tiền thực tế từ Order, không lấy từ frontend.
+            $createdOrderId = $order['id'];
+
+            // 20. Xác nhận trạng thái chờ thanh toán của Order.
+            $awaitingPayment =
+                $order['payment_status']['awaiting_payment']
+                ?? false;
+
+            if ($awaitingPayment !== true) {
+                Log::warning(
+                    'Duffel order is not awaiting payment',
+                    [
+                        'order_id' => $createdOrderId,
+                        'offer_id' => $offerId,
+                        'payment_status' =>
+                            $order['payment_status'] ?? null,
+                    ]
+                );
+
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Duffel đã trả về Order nhưng trạng thái chưa xác nhận chờ thanh toán. Vui lòng liên hệ hỗ trợ để kiểm tra, không gửi lại yêu cầu đặt vé ngay.',
+                    'order_created' => true,
+                ], 502);
+            }
+
+            // 21. Lấy tổng tiền thực tế từ Order.
+            // Không sử dụng giá frontend gửi lên.
             $originalAmount = (float) (
                 $order['total_amount'] ?? 0
             );
 
             $originalCurrency = strtoupper(
-                $order['total_currency'] ?? ''
+                trim((string) (
+                    $order['total_currency'] ?? ''
+                ))
             );
 
             $conversion = $this->convertToVnd(
@@ -357,58 +858,99 @@ class UserBookingController extends Controller
                 $originalCurrency
             );
 
-            $totalVnd = (int) $conversion['converted_amount'];
+            $totalVnd = (int) (
+                $conversion['converted_amount']
+            );
 
-            if ($totalVnd <= 0 || $totalVnd > 999999999999) {
+            if (
+                $totalVnd <= 0 ||
+                $totalVnd > 999999999999
+            ) {
                 throw new RuntimeException(
                     'Tổng tiền VND vượt giới hạn lưu trữ.'
                 );
             }
 
-            // 9. Lưu dữ liệu hành trình và tỷ giá.
+            // 22. Lưu dữ liệu hành trình và tỷ giá.
             $journeyData = [
                 'NguonDuLieu' => 'Duffel',
+
                 'OfferId' => $offerId,
-                'OrderId' => $order['id'],
+
+                'OrderId' => $createdOrderId,
+
                 'BookingReferenceDuffel' =>
                     $order['booking_reference'] ?? null,
-                'GiaGoc' => $conversion['original_amount'],
+
+                'GiaGoc' =>
+                    $conversion['original_amount'],
+
                 'TienTeGoc' => $originalCurrency,
+
                 'TongTienVND' => $totalVnd,
+
                 'TienTe' => 'VND',
-                'TyGia' => $conversion['exchange_rate'],
-                'NguonTyGia' => $conversion['rate_provider'],
-                'ThoiGianCapNhatTyGia' => $conversion['rate_updated_at'],
-                'TyGiaDuPhong' => $conversion['is_stale'],
-                'SoLuongHanhKhach' => count($passengers),
+
+                'TyGia' =>
+                    $conversion['exchange_rate'],
+
+                'NguonTyGia' =>
+                    $conversion['rate_provider'],
+
+                'ThoiGianCapNhatTyGia' =>
+                    $conversion['rate_updated_at'],
+
+                'TyGiaDuPhong' =>
+                    $conversion['is_stale'],
+
+                'SoLuongHanhKhach' => $passengerCount,
+
                 'DuLieuOffer' => $offer,
+
                 'DuLieuOrder' => $order,
             ];
 
-            // 10. Mã đặt chỗ nội bộ không vượt quá 10 ký tự.
-            $bookingReference = $this->makeBookingReference($order);
+            // 23. Tạo mã đặt chỗ nội bộ.
+            $bookingReference = $this->makeBookingReference(
+                $order
+            );
 
             $bookingData = [
                 'MaNguoiDung' => $user->MaNguoiDung,
+
                 'MaDatCho' => $bookingReference,
+
                 'NgayDat' => now(),
-                'EmailLienHe' => $contact['EmailLienHe'],
+
+                'EmailLienHe' =>
+                    $contact['EmailLienHe'],
+
                 'SDTLienHe' => $phone,
+
                 'TrangThai' => 'ChoThanhToan',
+
                 'TongTien' => $totalVnd,
+
                 'TienTe' => 'VND',
+
                 'NguonDatVe' => 'Duffel',
+
                 'MaOfferDuffel' => $offerId,
-                'MaOrderDuffel' => $order['id'],
+
+                'MaOrderDuffel' => $createdOrderId,
+
                 'DuLieuHanhTrinh' => json_encode(
                     $journeyData,
-                    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
+                    JSON_UNESCAPED_UNICODE |
+                    JSON_UNESCAPED_SLASHES |
+                    JSON_THROW_ON_ERROR
                 ),
             ];
 
-            // 11. Chia tiền chính xác đến 2 chữ số thập phân.
-            $passengerCount = count($passengers);
-            $totalCents = (int) round($totalVnd * 100);
+            // 24. Chia tổng tiền đến 2 chữ số thập phân.
+            $totalCents = (int) round(
+                $totalVnd * 100
+            );
 
             $baseFareCents = intdiv(
                 $totalCents,
@@ -417,7 +959,7 @@ class UserBookingController extends Controller
 
             $remainingCents = $totalCents % $passengerCount;
 
-            // 12. Lưu đơn và hành khách trong một transaction.
+            // 25. Lưu DatVe và ChiTietDatVe trong transaction.
             $bookingId = DB::transaction(function () use (
                 $bookingData,
                 $passengers,
@@ -431,6 +973,7 @@ class UserBookingController extends Controller
                 );
 
                 foreach ($passengers as $index => $passenger) {
+                    // Giữ cách tìm hồ sơ hành khách hiện tại.
                     $passengerId = DB::table('HanhKhach')
                         ->where('CCCD', $passenger['CCCD'])
                         ->value('MaHanhKhach');
@@ -438,13 +981,24 @@ class UserBookingController extends Controller
                     if (!$passengerId) {
                         $passengerId = DB::table('HanhKhach')
                             ->insertGetId([
-                                'MaNguoiDung' => $user->MaNguoiDung,
-                                'HoTen' => trim($passenger['HoTen']),
-                                'CCCD' => $passenger['CCCD'],
-                                'NgaySinh' => $passenger['NgaySinh'],
-                                'GioiTinh' => $passenger['GioiTinh'],
-                                'QuocTich' => $passenger['QuocTich']
-                                    ?? 'Việt Nam',
+                                'MaNguoiDung' =>
+                                    $user->MaNguoiDung,
+
+                                // Ghép hai phần vào cột HoTen hiện có.
+                                'HoTen' =>
+                                    $passenger['HoTen'],
+
+                                'CCCD' =>
+                                    $passenger['CCCD'],
+
+                                'NgaySinh' =>
+                                    $passenger['NgaySinh'],
+
+                                'GioiTinh' =>
+                                    $passenger['GioiTinh'],
+
+                                'QuocTich' =>
+                                    $passenger['QuocTich'],
                             ], 'MaHanhKhach');
                     }
 
@@ -453,10 +1007,15 @@ class UserBookingController extends Controller
 
                     DB::table('ChiTietDatVe')->insert([
                         'MaDatVe' => $bookingId,
+
                         'MaHanhKhach' => $passengerId,
+
                         'MaChuyenBay' => null,
+
                         'MaGiaVe' => null,
+
                         'SoGhe' => null,
+
                         'GiaVe' => $fareCents / 100,
                     ]);
                 }
@@ -464,23 +1023,42 @@ class UserBookingController extends Controller
                 return $bookingId;
             });
 
+            // 26. Đọc lại đơn sau khi lưu thành công.
             $booking = DB::table('DatVe')
                 ->where('MaDatVe', $bookingId)
                 ->first();
 
             return response()->json([
                 'success' => true,
-                'message' => 'Tạo đơn giữ chỗ thành công. Vui lòng tiếp tục thanh toán.',
+
+                'message' =>
+                    'Tạo đơn giữ chỗ thành công. Vui lòng tiếp tục thanh toán.',
+
                 'data' => $booking,
+
                 'currency_info' => [
-                    'original_amount' => $conversion['original_amount'],
-                    'original_currency' => $originalCurrency,
-                    'converted_amount' => $totalVnd,
+                    'original_amount' =>
+                        $conversion['original_amount'],
+
+                    'original_currency' =>
+                        $originalCurrency,
+
+                    'converted_amount' =>
+                        $totalVnd,
+
                     'currency' => 'VND',
-                    'exchange_rate' => $conversion['exchange_rate'],
-                    'rate_provider' => $conversion['rate_provider'],
-                    'rate_updated_at' => $conversion['rate_updated_at'],
-                    'is_stale' => $conversion['is_stale'],
+
+                    'exchange_rate' =>
+                        $conversion['exchange_rate'],
+
+                    'rate_provider' =>
+                        $conversion['rate_provider'],
+
+                    'rate_updated_at' =>
+                        $conversion['rate_updated_at'],
+
+                    'is_stale' =>
+                        $conversion['is_stale'],
                 ],
             ], 201);
 
@@ -488,8 +1066,17 @@ class UserBookingController extends Controller
             Log::error('User booking creation failed', [
                 'message' => $e->getMessage(),
                 'offer_id' => $offerId,
+                'order_id' => $createdOrderId,
                 'user_id' => $user->MaNguoiDung,
             ]);
+
+            if ($createdOrderId) {
+                return response()->json([
+                    'success' => false,
+                    'order_created' => true,
+                    'message' => 'Duffel đã tạo Order nhưng hệ thống chưa hoàn tất lưu dữ liệu nội bộ. Vui lòng liên hệ hỗ trợ và không gửi lại yêu cầu đặt vé ngay.',
+                ], 500);
+            }
 
             return response()->json([
                 'success' => false,

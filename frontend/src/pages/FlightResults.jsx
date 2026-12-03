@@ -1,4 +1,3 @@
-
 import { useLocation, useNavigate } from "react-router-dom";
 import { useEffect, useMemo, useState } from "react";
 import "./FlightResults.css";
@@ -42,6 +41,7 @@ const getPrice = (flight) => {
   return Math.min(
     ...fares.map((fare) => {
       const price = Number(fare.GiaVe);
+
       return Number.isFinite(price)
         ? price
         : Number.MAX_SAFE_INTEGER;
@@ -198,23 +198,27 @@ function FlightResults() {
 
         console.log("DUFFEL API RESPONSE:", result);
         console.log("CHUYẾN BAY ĐẦU TIÊN:", result.data?.[0]);
-console.log("THÔNG TIN CHIỀU VỀ:", result.data?.[0]?.ChieuVe);
+        console.log("THÔNG TIN CHIỀU VỀ:", result.data?.[0]?.ChieuVe);
 
         if (!response.ok || !result.success) {
-  const validationErrors = result.errors
-    ? Object.entries(result.errors)
-        .map(([field, messages]) =>
-          `${field}: ${messages.join(", ")}`
-        )
-        .join("\n")
-    : "";
+          const validationErrors = result.errors
+            ? Object.entries(result.errors)
+                .map(([field, messages]) => {
+                  const messageText = Array.isArray(messages)
+                    ? messages.join(", ")
+                    : String(messages);
 
-  throw new Error(
-    validationErrors
-      ? `${result.message}\n${validationErrors}`
-      : result.message || "Không thể tìm chuyến bay từ Duffel."
-  );
-}
+                  return `${field}: ${messageText}`;
+                })
+                .join("\n")
+            : "";
+
+          throw new Error(
+            validationErrors
+              ? `${result.message || "Dữ liệu tìm kiếm không hợp lệ."}\n${validationErrors}`
+              : result.message || "Không thể tìm chuyến bay từ Duffel."
+          );
+        }
 
         if (!cancelled) {
           const data = Array.isArray(result.data)
@@ -279,7 +283,9 @@ console.log("THÔNG TIN CHIỀU VỀ:", result.data?.[0]?.ChieuVe);
   const formatDate = (value) => {
     if (!value) return "";
 
-    const datePart = String(value).match(/^(\d{4})-(\d{2})-(\d{2})/);
+    const datePart = String(value).match(
+      /^(\d{4})-(\d{2})-(\d{2})/
+    );
 
     if (datePart) {
       return `${datePart[3]}/${datePart[2]}/${datePart[1]}`;
@@ -422,6 +428,37 @@ console.log("THÔNG TIN CHIỀU VỀ:", result.data?.[0]?.ChieuVe);
         </div>
       </div>
     );
+  };
+
+  // Chọn chuyến bay và chuyển sang trang đặt vé
+  const handleSelectFlight = (flight, fare) => {
+    if (!flight?.offer_id) {
+      setError("Chuyến bay không có mã Offer hợp lệ từ Duffel.");
+      return;
+    }
+
+    const passengerCount = Math.max(
+      1,
+      Number(search.passengers || 1)
+    );
+
+    const selectedFlight = {
+      ...flight,
+      SelectedFare: fare,
+      passengerCount,
+      trip_type:
+        search.trip_type ||
+        (search.returnDate ? "round" : "one_way"),
+    };
+
+    navigate("/user/booking", {
+      state: {
+        flight: selectedFlight,
+        search,
+        selectedFare: fare,
+        offerId: flight.offer_id,
+      },
+    });
   };
 
   return (
@@ -679,24 +716,14 @@ console.log("THÔNG TIN CHIỀU VỀ:", result.data?.[0]?.ChieuVe);
                                 soldOut || !flight.offer_id
                               }
                               onClick={() =>
-                                navigate("/flight-detail", {
-                                  state: {
-                                    flight: {
-                                      ...flight,
-                                      SelectedFare: fare,
-                                    },
-                                    search,
-                                    selectedFare: fare,
-                                    offerId: flight.offer_id,
-                                  },
-                                })
+                                handleSelectFlight(flight, fare)
                               }
                             >
                               {!flight.offer_id
                                 ? "Thiếu mã Offer"
                                 : soldOut
-                                ? "Không đủ ghế"
-                                : "Chọn chuyến bay"}
+                                  ? "Không đủ ghế"
+                                  : "Chọn chuyến bay"}
                             </button>
                           </div>
                         </div>

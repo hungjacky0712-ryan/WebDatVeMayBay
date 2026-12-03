@@ -47,8 +47,8 @@ export default function FlightSearch() {
 
     const passengerCount = Number(form.passengers);
 
-    if (!Number.isInteger(passengerCount) || passengerCount < 1 || passengerCount > 10) {
-      setError("Số hành khách phải từ 1 đến 10 người.");
+    if (!Number.isInteger(passengerCount) || passengerCount < 1 || passengerCount > 9) {
+      setError("Số hành khách phải từ 1 đến 9 người.");
       return;
     }
 

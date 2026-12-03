@@ -1,4 +1,5 @@
-﻿import { useEffect, useState } from "react";
+﻿
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import "./Payment.css";
 
@@ -18,17 +19,30 @@ export default function Payment() {
     let cancelled = false;
 
     async function verifyBooking() {
+      setLoading(true);
+      setError("");
+      setBooking(null);
+
       const token = sessionStorage.getItem("customer_token");
-      const receivedBooking = location.state?.booking;
+
+      // Hỗ trợ cả navigation state và bookingId trên URL.
+      const bookingId =
+        location.state?.booking?.MaDatVe ??
+        new URLSearchParams(location.search).get("bookingId");
 
       if (!token) {
-        navigate("/login", { replace: true });
+        navigate("/login", {
+          replace: true,
+          state: {
+            from: location.pathname + location.search,
+          },
+        });
         return;
       }
 
-      if (!receivedBooking?.MaDatVe) {
+      if (!bookingId) {
         setError(
-          "Bạn chưa hoàn tất bước đặt chỗ. Vui lòng chọn chuyến bay và nhập thông tin hành khách."
+          "Chưa chọn đơn đặt vé. Vui lòng mở đơn từ lịch sử đặt vé."
         );
         setLoading(false);
         return;
@@ -36,6 +50,7 @@ export default function Payment() {
 
       try {
         const response = await fetch(`${API}/api/user/bookings`, {
+          method: "GET",
           headers: {
             Accept: "application/json",
             Authorization: `Bearer ${token}`,
@@ -50,9 +65,16 @@ export default function Payment() {
           );
         }
 
-        const verifiedBooking = (result.data || []).find(
+        if (!Array.isArray(result.data)) {
+          throw new Error(
+            "Dữ liệu lịch sử đặt vé không đúng định dạng."
+          );
+        }
+
+        // API chỉ trả về lịch sử thuộc tài khoản đang đăng nhập.
+        const verifiedBooking = result.data.find(
           (item) =>
-            String(item.MaDatVe) === String(receivedBooking.MaDatVe)
+            String(item.MaDatVe) === String(bookingId)
         );
 
         if (!verifiedBooking) {
@@ -63,13 +85,19 @@ export default function Payment() {
 
         if (verifiedBooking.TrangThai !== "ChoThanhToan") {
           throw new Error(
-            "Đơn đặt vé không còn ở trạng thái chờ thanh toán."
+            `Đơn đặt vé hiện có trạng thái ${verifiedBooking.TrangThai}. Không thể tiếp tục thanh toán từ trang này.`
           );
         }
 
         if (!verifiedBooking.MaOrderDuffel) {
           throw new Error(
-            "Đơn đặt chỗ chưa có mã đơn hàng từ hãng hàng không."
+            "Đơn đặt chỗ chưa có mã Order từ hãng hàng không."
+          );
+        }
+
+        if (verifiedBooking.NguonDatVe !== "Duffel") {
+          throw new Error(
+            "Đơn đặt vé không có nguồn dữ liệu Duffel hợp lệ."
           );
         }
 
@@ -94,9 +122,9 @@ export default function Payment() {
     return () => {
       cancelled = true;
     };
-  }, [location.state, navigate]);
+  }, [location.state, location.search, location.pathname, navigate]);
 
-  const money = (amount, currency = "VND") => {
+  function formatMoney(amount, currency = "VND") {
     try {
       return new Intl.NumberFormat("vi-VN", {
         style: "currency",
@@ -105,7 +133,7 @@ export default function Payment() {
     } catch {
       return `${Number(amount || 0).toLocaleString("vi-VN")} ${currency}`;
     }
-  };
+  }
 
   if (loading) {
     return (
@@ -130,12 +158,22 @@ export default function Payment() {
             {error || "Không có đơn đặt vé hợp lệ."}
           </p>
 
-          <button
-            type="button"
-            onClick={() => navigate("/user/flights")}
-          >
-            Quay lại tìm chuyến bay
-          </button>
+          <div className="payment-actions">
+            <button
+              type="button"
+              onClick={() => navigate("/user/bookings")}
+            >
+              Xem lịch sử đặt vé
+            </button>
+
+            <button
+              type="button"
+              className="payment-secondary"
+              onClick={() => navigate("/user/dashboard")}
+            >
+              Về trang tài khoản
+            </button>
+          </div>
         </section>
       </main>
     );
@@ -146,7 +184,9 @@ export default function Payment() {
       <header>
         <span>DVMB AIR / THANH TOÁN</span>
         <h1>Thanh toán đặt vé</h1>
-        <p>Kiểm tra thông tin trước khi tiến hành thanh toán.</p>
+        <p>
+          Kiểm tra thông tin đơn đặt chỗ trước khi tiến hành thanh toán.
+        </p>
       </header>
 
       <section className="payment-panel">
@@ -159,32 +199,48 @@ export default function Payment() {
           </p>
 
           <p>
-            Mã đơn hệ thống: <strong>{booking.MaDatVe}</strong>
+            Mã đơn hệ thống:{" "}
+            <strong>{booking.MaDatVe}</strong>
           </p>
 
           <p>
-            Mã đơn Duffel:{" "}
+            Mã Order Duffel:{" "}
             <strong>{booking.MaOrderDuffel}</strong>
+          </p>
+
+          <p>
+            Nguồn đặt vé:{" "}
+            <strong>{booking.NguonDatVe}</strong>
           </p>
 
           <p>
             Tổng tiền:{" "}
             <strong>
-              {money(booking.TongTien, booking.TienTe || "VND")}
+              {formatMoney(
+                booking.TongTien,
+                booking.TienTe || "VND"
+              )}
             </strong>
           </p>
 
           <p>
-            Trạng thái: <strong>Chờ thanh toán</strong>
+            Trạng thái:{" "}
+            <strong>Chờ thanh toán</strong>
           </p>
         </div>
 
         <div className="payment-notice">
           <strong>Đơn đặt chỗ đã được xác minh</strong>
+
           <p>
-            Hệ thống đã xác nhận thông tin đơn đặt chỗ. Hiện tại
-            chưa ghi nhận thanh toán và vé điện tử chưa được phát hành.
-            Vui lòng chờ hệ thống hỗ trợ hoàn tất quy trình thanh toán.
+            DVMB AIR đã xác minh đơn đặt chỗ với dữ liệu nội bộ.
+            Đơn hiện đang chờ thanh toán. Chưa ghi nhận thanh toán
+            và vé điện tử chưa được phát hành.
+          </p>
+
+          <p>
+            Chức năng thanh toán trực tuyến hiện chưa được tích hợp
+            hoàn chỉnh.
           </p>
         </div>
 
