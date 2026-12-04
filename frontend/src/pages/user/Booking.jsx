@@ -191,6 +191,24 @@ export default function Booking() {
 
       const result = await response.json().catch(() => ({}));
 
+      // Token hết hạn hoặc không còn hợp lệ: xóa phiên cũ và đăng nhập lại.
+      // Backend hiện tại có thể trả 401 hoặc 422 kèm message Unauthenticated.
+      const authenticationFailed =
+        response.status === 401 ||
+        String(result.message || "").trim().toLowerCase() ===
+          "unauthenticated.";
+
+      if (authenticationFailed) {
+        sessionStorage.removeItem("customer_token");
+        sessionStorage.removeItem("customer_user");
+
+        navigate("/login", {
+          replace: true,
+          state: { from: location },
+        });
+        return;
+      }
+
       if (
         result.error_code === "OFFER_NO_LONGER_AVAILABLE" ||
         result.retry_search === true
