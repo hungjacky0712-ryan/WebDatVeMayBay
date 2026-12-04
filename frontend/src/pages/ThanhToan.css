@@ -1,0 +1,362 @@
+
+* {
+    box-sizing: border-box;
+}
+
+.payment-page {
+    min-height: 100vh;
+    background: #f3f6fb;
+    font-family: Arial, sans-serif;
+    color: #26364a;
+}
+
+.payment-header {
+    background: #063b78;
+    color: white;
+    padding: 20px 7%;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+}
+
+.payment-logo {
+    font-size: 25px;
+    font-weight: bold;
+    letter-spacing: 1px;
+}
+
+.payment-header nav {
+    display: flex;
+    gap: 30px;
+}
+
+.payment-header nav a {
+    color: white;
+    text-decoration: none;
+}
+
+.payment-title {
+    text-align: center;
+    padding: 40px 15px 25px;
+}
+
+.payment-title h1 {
+    color: #063b78;
+    font-size: 30px;
+}
+
+.payment-title p {
+    color: #788598;
+}
+
+.payment-content {
+    width: 90%;
+    max-width: 1200px;
+    margin: auto;
+    display: grid;
+    grid-template-columns: 1.5fr 1fr;
+    gap: 25px;
+    align-items: start;
+}
+
+.payment-form,
+.booking-summary {
+    background: white;
+    padding: 30px;
+    border-radius: 12px;
+    box-shadow: 0 3px 15px rgba(0,0,0,0.06);
+}
+
+.payment-form h2,
+.booking-summary h2 {
+    color: #063b78;
+    font-size: 20px;
+    margin: 0 0 22px;
+}
+
+.form-group {
+    margin-bottom: 18px;
+}
+
+.form-group label {
+    display: block;
+    margin-bottom: 8px;
+    font-weight: bold;
+    font-size: 14px;
+}
+
+.form-group input {
+    width: 100%;
+    padding: 13px;
+    border: 1px solid #d8e0eb;
+    border-radius: 7px;
+    font-size: 14px;
+}
+
+.form-group input:focus {
+    outline: none;
+    border-color: #0879d9;
+    box-shadow: 0 0 0 2px rgba(8,121,217,0.1);
+}
+
+.payment-options {
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+}
+
+.payment-option {
+    display: flex;
+    align-items: center;
+    gap: 15px;
+    border: 1px solid #dce3ed;
+    padding: 15px;
+    border-radius: 9px;
+    cursor: pointer;
+}
+
+.payment-option.selected {
+    border: 2px solid #0879d9;
+    background: #f1f7ff;
+}
+
+.payment-option input {
+    accent-color: #0879d9;
+}
+
+.payment-option span b,
+.payment-option span small {
+    display: block;
+}
+
+.payment-option small {
+    margin-top: 5px;
+    color: #8290a1;
+}
+
+.method-icon {
+    width: 38px;
+    height: 38px;
+    background: #0879d9;
+    color: white;
+    border-radius: 8px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+}
+
+.method-icon.momo {
+    background: #a50082;
+}
+
+.method-icon.bank {
+    background: #087c58;
+}
+
+.payment-note {
+    margin-top: 20px;
+    padding: 13px;
+    background: #f0f6ff;
+    color: #315a86;
+    border-radius: 7px;
+    font-size: 13px;
+    line-height: 1.5;
+}
+
+.pay-button {
+    width: 100%;
+    margin-top: 25px;
+    padding: 16px;
+    background: #0879d9;
+    color: white;
+    border: none;
+    border-radius: 7px;
+    font-weight: bold;
+    font-size: 16px;
+    cursor: pointer;
+}
+
+.pay-button:hover {
+    background: #063b78;
+}
+
+.security-note {
+    text-align: center;
+    color: #718096;
+    font-size: 13px;
+    margin-top: 15px;
+}
+
+.booking-summary {
+    position: sticky;
+    top: 20px;
+}
+
+.booking-code {
+    display: flex;
+    justify-content: space-between;
+    background: #eef5ff;
+    padding: 15px;
+    border-radius: 7px;
+    color: #063b78;
+    font-size: 13px;
+}
+
+.flight-route {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 30px 0;
+    text-align: center;
+}
+
+.flight-route h2 {
+    font-size: 28px;
+    margin: 0;
+}
+
+.flight-route p {
+    font-size: 12px;
+    color: #788598;
+    margin-top: 5px;
+}
+
+.flight-line {
+    color: #0879d9;
+}
+
+.flight-details {
+    border-top: 1px solid #e6eaf0;
+    border-bottom: 1px solid #e6eaf0;
+    padding: 15px 0;
+}
+
+.flight-details p,
+.price-details p {
+    display: flex;
+    justify-content: space-between;
+    gap: 10px;
+    font-size: 14px;
+    margin: 15px 0;
+}
+
+.flight-details span,
+.price-details span {
+    color: #788598;
+}
+
+.price-details {
+    margin-top: 25px;
+}
+
+.price-details h3 {
+    color: #063b78;
+    margin-bottom: 20px;
+}
+
+.total-price {
+    border-top: 1px dashed #cbd5e1;
+    margin-top: 20px;
+    padding-top: 20px;
+}
+
+.total-price h2 {
+    color: #e34c35;
+    font-size: 23px;
+    margin-top: 12px;
+}
+
+.payment-footer {
+    margin-top: 50px;
+    padding: 25px;
+    background: #063b78;
+    color: white;
+    text-align: center;
+}
+
+.success-container {
+    min-height: 100vh;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    background: #f3f6fb;
+    padding: 20px;
+    font-family: Arial, sans-serif;
+}
+
+.success-card {
+    max-width: 550px;
+    width: 100%;
+    background: white;
+    padding: 40px;
+    border-radius: 15px;
+    text-align: center;
+    box-shadow: 0 5px 20px rgba(0,0,0,0.08);
+}
+
+.success-icon {
+    background: #20a56b;
+    color: white;
+    width: 70px;
+    height: 70px;
+    border-radius: 50%;
+    display: grid;
+    place-items: center;
+    font-size: 40px;
+    margin: auto auto 20px;
+}
+
+.success-card h1 {
+    color: #168453;
+    font-size: 25px;
+}
+
+.success-info {
+    background: #f3f7fc;
+    padding: 20px;
+    text-align: left;
+    margin-top: 25px;
+    border-radius: 8px;
+}
+
+.success-info p {
+    margin: 12px 0;
+    overflow-wrap: anywhere;
+}
+
+.success-card button {
+    margin-top: 25px;
+    padding: 14px 20px;
+    background: #0879d9;
+    color: white;
+    border: none;
+    border-radius: 7px;
+    cursor: pointer;
+}
+
+@media (max-width: 768px) {
+    .payment-content {
+        grid-template-columns: 1fr;
+        width: 95%;
+    }
+
+    .payment-header {
+        flex-direction: column;
+        gap: 20px;
+    }
+
+    .payment-header nav {
+        gap: 12px;
+        flex-wrap: wrap;
+        justify-content: center;
+    }
+
+    .payment-title h1 {
+        font-size: 23px;
+    }
+
+    .booking-summary {
+        position: static;
+    }
+}

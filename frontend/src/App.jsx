@@ -13,6 +13,8 @@ import AdminLogin from "./pages/admin/AdminLogin";
 import AdminDashboard from "./pages/admin/AdminDashboard";
 import FlightManagement from "./pages/admin/FlightManagement";
 import PassengerManagement from "./pages/admin/PassengerManagement";
+import ThanhToan from "./pages/ThanhToan";
+import XacNhanThanhToan from "./pages/XacNhanThanhToan";
 
 import UserLayout from "./layouts/UserLayout";
 import UserDashboard from "./pages/user/UserDashboard";
@@ -48,7 +50,8 @@ function App() {
         <Route path="/flights" element={<FlightResults />} />
         <Route path="/login" element={<CustomerLogin />} />
         <Route path="/register" element={<CustomerRegister />} />
-
+        <Route path="/thanh-toan" element={<ThanhToan />} />
+        <Route path="/xac-nhan-thanh-toan"element={<XacNhanThanhToan />}/>
         {/* Trang khách hàng đã đăng nhập */}
         <Route
           path="/user"
