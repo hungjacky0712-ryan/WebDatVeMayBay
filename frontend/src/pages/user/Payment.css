@@ -1,1 +1,192 @@
-﻿.user-payment{min-height:60vh}.payment-panel p{margin:10px 0}.payment-panel button{margin-top:8px}
+﻿
+.user-payment {
+  min-height: 60vh;
+}
+
+.payment-panel p {
+  margin: 10px 0;
+}
+
+.payment-panel button {
+  margin-top: 8px;
+}
+
+.payment-detail-section {
+  margin-top: 28px;
+}
+
+.payment-detail-section h2 {
+  margin-bottom: 16px;
+  color: #173b70;
+}
+
+.payment-detail-card,
+.payment-passenger,
+.payment-price-card {
+  padding: 18px;
+  margin-bottom: 14px;
+  border: 1px solid #dce5ef;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.payment-route-summary {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 16px;
+  margin: 20px 0;
+}
+
+.payment-route-summary > div:last-child {
+  text-align: right;
+}
+
+.payment-route-summary strong {
+  color: #1756a9;
+  font-size: 24px;
+}
+
+.payment-route-summary p {
+  margin: 6px 0;
+  color: #475569;
+}
+
+.payment-route-summary small {
+  color: #64748b;
+}
+
+.payment-route-arrow {
+  font-size: 24px;
+  color: #2563eb;
+}
+
+.payment-segment {
+  padding: 14px 0;
+  border-top: 1px solid #e5eaf0;
+  line-height: 1.6;
+}
+
+.payment-segment p,
+.payment-passenger p {
+  margin: 6px 0;
+  color: #475569;
+}
+
+.payment-pending {
+  color: #b7791f;
+}
+
+.payment-price-card p {
+  display: flex;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.payment-total {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 16px;
+  border-top: 1px solid #dce5ef;
+  padding-top: 18px;
+  margin-top: 18px;
+}
+
+.payment-total strong {
+  font-size: 23px;
+  color: #174ea6;
+}
+
+.payment-detail-card h3 {
+  margin-top: 0;
+}
+
+/* THAO TÁC THANH TOÁN */
+.payment-operation {
+  margin-top: 28px;
+  padding: 22px;
+  background: #f8fafc;
+  border: 1px solid #dce5ef;
+  border-radius: 14px;
+}
+
+.payment-operation h2 {
+  margin: 0 0 10px;
+  color: #173b70;
+}
+
+.payment-operation > p {
+  color: #64748b;
+  line-height: 1.6;
+}
+
+.payment-operation-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 20px;
+}
+
+.payment-operation-buttons button {
+  min-height: 46px;
+  padding: 12px 24px;
+  border-radius: 9px;
+  font-size: 15px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background 0.2s ease, border-color 0.2s ease;
+}
+
+.payment-confirm-button {
+  background: #1756a9;
+  color: #fff;
+  border: 1px solid #1756a9;
+}
+
+.payment-confirm-button:hover {
+  background: #10427f;
+}
+
+.payment-cancel-button {
+  background: #fff;
+  color: #c0392b;
+  border: 1px solid #dc7770;
+}
+
+.payment-cancel-button:hover {
+  background: #fff1f0;
+}
+
+.payment-operation-notice {
+  margin-top: 16px;
+  padding: 13px 15px;
+  color: #174ea6;
+  background: #eaf2ff;
+  border-radius: 8px;
+  line-height: 1.6;
+}
+
+@media (max-width: 600px) {
+  .payment-route-summary {
+    gap: 8px;
+  }
+
+  .payment-route-summary strong {
+    font-size: 20px;
+  }
+
+  .payment-total {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .payment-operation-buttons {
+    flex-direction: column;
+  }
+
+  .payment-operation-buttons button {
+    width: 100%;
+  }
+}

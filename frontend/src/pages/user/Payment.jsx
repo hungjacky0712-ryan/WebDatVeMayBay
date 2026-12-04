@@ -1,11 +1,57 @@
-﻿
-import { useEffect, useState } from "react";
+﻿import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import "./Payment.css";
 
 const API = (
   import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000"
-).replace(/\/$/, "");
+).replace(/\/+$/, "");
+
+function formatMoney(amount, currency = "VND") {
+  const number = Number(amount);
+
+  if (!Number.isFinite(number)) {
+    return "Chưa cập nhật";
+  }
+
+  try {
+    return new Intl.NumberFormat("vi-VN", {
+      style: "currency",
+      currency,
+      maximumFractionDigits: currency === "VND" ? 0 : 2,
+    }).format(number);
+  } catch {
+    return `${number.toLocaleString("vi-VN")} ${currency}`;
+  }
+}
+
+function formatDateTime(value) {
+  if (!value) return "Chưa cập nhật";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) {
+    return String(value);
+  }
+
+  return date.toLocaleString("vi-VN", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+}
+
+function formatDate(value) {
+  if (!value) return "Chưa cập nhật";
+
+  const match = String(value).match(
+    /^(\d{4})-(\d{2})-(\d{2})/
+  );
+
+  if (match) {
+    return `${match[3]}/${match[2]}/${match[1]}`;
+  }
+
+  return String(value);
+}
 
 export default function Payment() {
   const location = useLocation();
@@ -14,6 +60,11 @@ export default function Payment() {
   const [booking, setBooking] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const [actionNotice, setActionNotice] = useState("");
+
+  const bookingId =
+    location.state?.booking?.MaDatVe ??
+    new URLSearchParams(location.search).get("bookingId");
 
   useEffect(() => {
     let cancelled = false;
@@ -22,56 +73,59 @@ export default function Payment() {
       setLoading(true);
       setError("");
       setBooking(null);
+      setActionNotice("");
 
       const token = sessionStorage.getItem("customer_token");
 
-      // Hỗ trợ cả navigation state và bookingId trên URL.
-      const bookingId =
-        location.state?.booking?.MaDatVe ??
-        new URLSearchParams(location.search).get("bookingId");
-
       if (!token) {
+        setLoading(false);
+
         navigate("/login", {
           replace: true,
           state: {
             from: location.pathname + location.search,
           },
         });
+
         return;
       }
 
       if (!bookingId) {
         setError(
-          "Chưa chọn đơn đặt vé. Vui lòng mở đơn từ lịch sử đặt vé."
+          "Chưa có mã đơn đặt vé. Vui lòng mở đơn từ lịch sử đặt vé."
         );
         setLoading(false);
         return;
       }
 
       try {
-        const response = await fetch(`${API}/api/user/bookings`, {
-          method: "GET",
-          headers: {
-            Accept: "application/json",
-            Authorization: `Bearer ${token}`,
-          },
-        });
+        const response = await fetch(
+          `${API}/api/user/bookings`,
+          {
+            method: "GET",
+            headers: {
+              Accept: "application/json",
+              Authorization: `Bearer ${token}`,
+            },
+          }
+        );
 
-        const result = await response.json();
+        const result = await response.json().catch(() => ({}));
 
         if (!response.ok || !result.success) {
           throw new Error(
-            result.message || "Không thể xác minh đơn đặt vé."
+            result.message ||
+            "Không thể xác minh đơn đặt vé."
           );
         }
 
         if (!Array.isArray(result.data)) {
           throw new Error(
-            "Dữ liệu lịch sử đặt vé không đúng định dạng."
+            "Dữ liệu đơn đặt vé không đúng định dạng."
           );
         }
 
-        // API chỉ trả về lịch sử thuộc tài khoản đang đăng nhập.
+        // Chỉ lấy booking thuộc tài khoản đang đăng nhập.
         const verifiedBooking = result.data.find(
           (item) =>
             String(item.MaDatVe) === String(bookingId)
@@ -85,13 +139,13 @@ export default function Payment() {
 
         if (verifiedBooking.TrangThai !== "ChoThanhToan") {
           throw new Error(
-            `Đơn đặt vé hiện có trạng thái ${verifiedBooking.TrangThai}. Không thể tiếp tục thanh toán từ trang này.`
+            `Đơn đặt vé hiện có trạng thái ${verifiedBooking.TrangThai}.`
           );
         }
 
         if (!verifiedBooking.MaOrderDuffel) {
           throw new Error(
-            "Đơn đặt chỗ chưa có mã Order từ hãng hàng không."
+            "Đơn đặt chỗ chưa có mã Order Duffel."
           );
         }
 
@@ -107,7 +161,8 @@ export default function Payment() {
       } catch (err) {
         if (!cancelled) {
           setError(
-            err.message || "Không thể xác minh đơn đặt vé."
+            err.message ||
+            "Không thể xác minh đơn đặt vé."
           );
         }
       } finally {
@@ -122,17 +177,25 @@ export default function Payment() {
     return () => {
       cancelled = true;
     };
-  }, [location.state, location.search, location.pathname, navigate]);
+  }, [
+    bookingId,
+    location.pathname,
+    location.search,
+    navigate,
+  ]);
 
-  function formatMoney(amount, currency = "VND") {
-    try {
-      return new Intl.NumberFormat("vi-VN", {
-        style: "currency",
-        currency,
-      }).format(Number(amount || 0));
-    } catch {
-      return `${Number(amount || 0).toLocaleString("vi-VN")} ${currency}`;
-    }
+  // Nút xem trước: chưa kết nối cổng thanh toán.
+  function handlePayment() {
+    setActionNotice(
+      "Cổng thanh toán trực tuyến chưa được tích hợp. Đơn đặt vé vẫn đang chờ thanh toán và chưa phát sinh giao dịch."
+    );
+  }
+
+  // Nút xem trước: chưa thực hiện hủy Order Duffel.
+  function handleCancelBooking() {
+    setActionNotice(
+      "Chức năng hủy đơn chưa được tích hợp. Đơn đặt vé chưa bị hủy và vẫn giữ trạng thái Chờ thanh toán."
+    );
   }
 
   if (loading) {
@@ -179,71 +242,295 @@ export default function Payment() {
     );
   }
 
+  const journeys = Array.isArray(booking.HanhTrinh)
+    ? booking.HanhTrinh
+    : [];
+
+  const passengers = Array.isArray(booking.HanhKhach)
+    ? booking.HanhKhach
+    : [];
+
+  const originalPrice = booking.ThongTinGia;
+
   return (
     <main className="user-payment">
       <header>
         <span>DVMB AIR / THANH TOÁN</span>
+
         <h1>Thanh toán đặt vé</h1>
+
         <p>
-          Kiểm tra thông tin đơn đặt chỗ trước khi tiến hành thanh toán.
+          Kiểm tra thông tin chuyến bay và đơn đặt chỗ
+          trước khi tiến hành thanh toán.
         </p>
       </header>
 
       <section className="payment-panel">
-        <h2>Thông tin đặt chỗ</h2>
 
-        <div className="payment-info">
-          <p>
-            Mã đặt chỗ:{" "}
-            <strong>{booking.MaDatCho || "Đang cập nhật"}</strong>
-          </p>
+        {/* THÔNG TIN ĐƠN */}
+        <section className="payment-detail-section">
+          <h2>Thông tin đặt chỗ</h2>
 
-          <p>
-            Mã đơn hệ thống:{" "}
-            <strong>{booking.MaDatVe}</strong>
-          </p>
+          <div className="payment-info">
+            <p>
+              Mã đặt vé:
+              <strong>{booking.MaDatVe}</strong>
+            </p>
 
-          <p>
-            Mã Order Duffel:{" "}
-            <strong>{booking.MaOrderDuffel}</strong>
-          </p>
+            <p>
+              Mã đặt chỗ Duffel:
+              <strong>
+                {booking.MaDatCho || "Đang cập nhật"}
+              </strong>
+            </p>
 
-          <p>
-            Nguồn đặt vé:{" "}
-            <strong>{booking.NguonDatVe}</strong>
-          </p>
+            <p>
+              Nguồn đặt vé:
+              <strong>{booking.NguonDatVe}</strong>
+            </p>
 
-          <p>
-            Tổng tiền:{" "}
-            <strong>
-              {formatMoney(
-                booking.TongTien,
-                booking.TienTe || "VND"
-              )}
-            </strong>
-          </p>
+            <p>
+              Mã Order Duffel:
+              <strong>{booking.MaOrderDuffel}</strong>
+            </p>
 
-          <p>
-            Trạng thái:{" "}
-            <strong>Chờ thanh toán</strong>
-          </p>
-        </div>
+            <p>
+              Ngày đặt:
+              <strong>{formatDateTime(booking.NgayDat)}</strong>
+            </p>
 
+            <p>
+              Email liên hệ:
+              <strong>
+                {booking.EmailLienHe || "Chưa cập nhật"}
+              </strong>
+            </p>
+
+            <p>
+              Số điện thoại:
+              <strong>
+                {booking.SDTLienHe || "Chưa cập nhật"}
+              </strong>
+            </p>
+
+            <p>
+              Trạng thái:
+              <strong className="payment-pending">
+                Chờ thanh toán
+              </strong>
+            </p>
+          </div>
+        </section>
+
+        {/* HÀNH TRÌNH */}
+        <section className="payment-detail-section">
+          <h2>Thông tin hành trình</h2>
+
+          {journeys.length > 0 ? (
+            journeys.map((slice, index) => (
+              <div
+                className="payment-detail-card"
+                key={index}
+              >
+                <h3>
+                  {journeys.length > 1
+                    ? index === 0
+                      ? "Chiều đi"
+                      : "Chiều về"
+                    : "Hành trình"}
+                </h3>
+
+                <div className="payment-route-summary">
+                  <div>
+                    <strong>{slice.IATADi || "--"}</strong>
+
+                    <p>
+                      {slice.TenSanBayDi || "Chưa cập nhật"}
+                    </p>
+
+                    <small>
+                      {formatDateTime(slice.GioKhoiHanh)}
+                    </small>
+                  </div>
+
+                  <span className="payment-route-arrow">
+                    →
+                  </span>
+
+                  <div>
+                    <strong>{slice.IATADen || "--"}</strong>
+
+                    <p>
+                      {slice.TenSanBayDen || "Chưa cập nhật"}
+                    </p>
+
+                    <small>
+                      {formatDateTime(slice.GioDen)}
+                    </small>
+                  </div>
+                </div>
+
+                {Array.isArray(slice.CacChangBay) &&
+                  slice.CacChangBay.map(
+                    (segment, segmentIndex) => (
+                      <div
+                        className="payment-segment"
+                        key={segmentIndex}
+                      >
+                        <strong>
+                          Chặng {segmentIndex + 1}:{" "}
+                          {segment.TenHang || "Chưa cập nhật hãng"}
+                        </strong>
+
+                        <p>
+                          Số hiệu chuyến bay:{" "}
+                          {segment.SoHieuChuyenBay || "Chưa cập nhật"}
+                        </p>
+
+                        <p>
+                          {segment.IATADi || "--"}
+                          {" → "}
+                          {segment.IATADen || "--"}
+                        </p>
+                      </div>
+                    )
+                  )}
+              </div>
+            ))
+          ) : (
+            <p>Chưa có dữ liệu chi tiết hành trình.</p>
+          )}
+        </section>
+
+        {/* HÀNH KHÁCH */}
+        <section className="payment-detail-section">
+          <h2>Thông tin hành khách</h2>
+
+          {passengers.length > 0 ? (
+            passengers.map((passenger, index) => (
+              <div
+                className="payment-passenger"
+                key={passenger.MaHanhKhach || index}
+              >
+                <strong>
+                  Hành khách {index + 1}: {passenger.HoTen}
+                </strong>
+
+                <p>
+                  Ngày sinh:{" "}
+                  {formatDate(passenger.NgaySinh)}
+                </p>
+
+                <p>
+                  Giới tính:{" "}
+                  {passenger.GioiTinh || "Chưa cập nhật"}
+                </p>
+
+                <p>
+                  Quốc tịch:{" "}
+                  {passenger.QuocTich || "Chưa cập nhật"}
+                </p>
+              </div>
+            ))
+          ) : (
+            <p>Chưa có dữ liệu hành khách.</p>
+          )}
+        </section>
+
+        {/* CHI TIẾT GIÁ */}
+        <section className="payment-detail-section">
+          <h2>Chi tiết thanh toán</h2>
+
+          <div className="payment-price-card">
+            {originalPrice?.GiaGoc != null && (
+              <p>
+                Giá gốc:
+                <strong>
+                  {formatMoney(
+                    originalPrice.GiaGoc,
+                    originalPrice.TienTeGoc || "GBP"
+                  )}
+                </strong>
+              </p>
+            )}
+
+            {originalPrice?.TyGia != null && (
+              <p>
+                Tỷ giá quy đổi:
+                <strong>
+                  {Number(originalPrice.TyGia).toLocaleString("vi-VN")}
+                </strong>
+              </p>
+            )}
+
+            <div className="payment-total">
+              <span>Tổng tiền cần thanh toán</span>
+
+              <strong>
+                {formatMoney(
+                  booking.TongTien,
+                  booking.TienTe || "VND"
+                )}
+              </strong>
+            </div>
+          </div>
+        </section>
+
+        {/* TRẠNG THÁI */}
         <div className="payment-notice">
           <strong>Đơn đặt chỗ đã được xác minh</strong>
 
           <p>
-            DVMB AIR đã xác minh đơn đặt chỗ với dữ liệu nội bộ.
-            Đơn hiện đang chờ thanh toán. Chưa ghi nhận thanh toán
-            và vé điện tử chưa được phát hành.
+            DVMB AIR đã xác minh thông tin đơn đặt chỗ.
+            Đơn hiện đang ở trạng thái chờ thanh toán.
           </p>
 
           <p>
-            Chức năng thanh toán trực tuyến hiện chưa được tích hợp
-            hoàn chỉnh.
+            Cổng thanh toán trực tuyến chưa được tích hợp.
+            Chưa ghi nhận giao dịch và vé điện tử chưa được phát hành.
           </p>
         </div>
 
+        {/* NÚT THANH TOÁN VÀ HỦY ĐƠN */}
+        <section className="payment-operation">
+          <h2>Thao tác đơn đặt vé</h2>
+
+          <p>
+            Đơn đặt vé #{booking.MaDatVe} đang chờ thanh toán.
+          </p>
+
+          <div className="payment-operation-buttons">
+            <button
+              type="button"
+              className="payment-confirm-button"
+              onClick={handlePayment}
+            >
+              <span>▣</span>
+              Thanh toán
+            </button>
+
+            <button
+              type="button"
+              className="payment-cancel-button"
+              onClick={handleCancelBooking}
+            >
+              <span>✕</span>
+              Hủy đơn
+            </button>
+          </div>
+
+          {actionNotice && (
+            <p
+              className="payment-operation-notice"
+              role="status"
+              aria-live="polite"
+            >
+              {actionNotice}
+            </p>
+          )}
+        </section>
+
+        {/* ĐIỀU HƯỚNG */}
         <div className="payment-actions">
           <button
             type="button"
