@@ -1,0 +1,131 @@
+
+.confirm-page {
+    min-height: 100vh;
+    background: #f1f5fb;
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    padding: 30px 15px;
+    font-family: Arial, sans-serif;
+}
+
+.confirm-card {
+    width: 100%;
+    max-width: 600px;
+    background: white;
+    padding: 40px;
+    border-radius: 15px;
+    text-align: center;
+    box-shadow: 0 5px 25px rgba(0,0,0,0.08);
+}
+
+.confirm-icon {
+    width: 85px;
+    height: 85px;
+    background: #19a66a;
+    color: white;
+    font-size: 55px;
+    border-radius: 50%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin: 0 auto 25px;
+}
+
+.confirm-card h1 {
+    color: #063b78;
+    font-size: 25px;
+}
+
+.confirm-card h2 {
+    color: #19a66a;
+    margin: 20px 0 10px;
+}
+
+.confirm-description {
+    color: #718096;
+    line-height: 1.6;
+}
+
+.confirm-status {
+    display: flex;
+    justify-content: space-between;
+    padding: 18px;
+    background: #eaf8f0;
+    border-radius: 8px;
+    margin-top: 25px;
+}
+
+.confirm-status strong {
+    color: #15965d;
+}
+
+.confirm-details {
+    text-align: left;
+    margin-top: 25px;
+    padding: 20px;
+    background: #f7f9fc;
+    border-radius: 8px;
+}
+
+.confirm-details h3 {
+    color: #063b78;
+    margin-bottom: 20px;
+}
+
+.confirm-details p {
+    display: flex;
+    justify-content: space-between;
+    gap: 15px;
+    margin: 17px 0;
+    font-size: 14px;
+}
+
+.confirm-details span {
+    color: #718096;
+}
+
+.confirm-details b {
+    text-align: right;
+    overflow-wrap: anywhere;
+}
+
+.confirm-price {
+    color: #e34c35;
+}
+
+.confirm-notice {
+    margin-top: 20px;
+    padding: 15px;
+    background: #edf5ff;
+    color: #315a86;
+    border-radius: 8px;
+    font-size: 13px;
+    line-height: 1.6;
+}
+
+.confirm-card button {
+    width: 100%;
+    padding: 15px;
+    margin-top: 25px;
+    border: none;
+    border-radius: 7px;
+    background: #0879d9;
+    color: white;
+    font-weight: bold;
+    cursor: pointer;
+}
+
+.confirm-card button:hover {
+    background: #063b78;
+}
+
+@media (max-width: 600px) {
+    .confirm-card {
+        padding: 25px 18px;
+    }
+
+    .confirm-card h1 {
+        font-size: 21px;
+    }
+}
