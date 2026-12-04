@@ -13,19 +13,15 @@ import CustomerRegister from "./pages/CustomerRegister";
 
 import AdminLogin from "./pages/admin/AdminLogin";
 import AdminDashboard from "./pages/admin/AdminDashboard";
-<<<<<<< HEAD
-import FlightManagement from "./pages/admin/FlightManagement";
-import PassengerManagement from "./pages/admin/PassengerManagement";
-import ThanhToan from "./pages/ThanhToan";
-import XacNhanThanhToan from "./pages/XacNhanThanhToan";
-=======
+
 import BookingManagement from "./pages/admin/BookingManagement";
 import CustomerManagement from "./pages/admin/CustomerManagement";
 import PaymentManagement from "./pages/admin/PaymentManagement";
 import FlightLookup from "./pages/admin/FlightLookup";
 import DuffelIntegration from "./pages/admin/DuffelIntegration";
->>>>>>> 748fc4ea7c1bceeb7e692cbfa0405130fe47316e
 
+import ThanhToan from "./pages/ThanhToan";
+import XacNhanThanhToan from "./pages/XacNhanThanhToan";
 import UserLayout from "./layouts/UserLayout";
 import UserDashboard from "./pages/user/UserDashboard";
 
