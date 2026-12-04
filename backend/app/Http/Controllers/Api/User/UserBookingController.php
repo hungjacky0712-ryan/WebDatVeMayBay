@@ -1089,97 +1089,227 @@ class UserBookingController extends Controller
      * Lịch sử đặt vé của khách hàng.
      */
     public function bookings(Request $request)
-    {
-        $user = $request->user();
+{
+    $user = $request->user();
 
-        if (!$user || $user->VaiTro !== 'KhachHang') {
-            return response()->json([
-                'success' => false,
-                'message' => 'Bạn không có quyền truy cập chức năng này.',
-            ], 403);
-        }
-
-        $bookings = DB::table('DatVe as dv')
-            ->where('dv.MaNguoiDung', $user->MaNguoiDung)
-            ->select([
-                'dv.MaDatVe',
-                'dv.MaDatCho',
-                'dv.MaNguoiDung',
-                'dv.NgayDat',
-                'dv.EmailLienHe',
-                'dv.SDTLienHe',
-                'dv.TrangThai',
-                'dv.TongTien',
-                'dv.TienTe',
-                'dv.NguonDatVe',
-                'dv.MaOfferDuffel',
-                'dv.MaOrderDuffel',
-            ])
-            ->orderByDesc('dv.NgayDat')
-            ->orderByDesc('dv.MaDatVe')
-            ->get();
-
+    if (!$user || $user->VaiTro !== 'KhachHang') {
         return response()->json([
-            'success' => true,
-            'message' => 'Lấy lịch sử đặt vé thành công.',
-            'total' => $bookings->count(),
-            'data' => $bookings,
-        ]);
+            'success' => false,
+            'message' => 'Bạn không có quyền truy cập chức năng này.',
+        ], 403);
     }
 
-    /**
-     * Vé điện tử của khách hàng.
-     */
-    public function tickets(Request $request)
-    {
-        $user = $request->user();
+    // 1. Lấy các đơn đặt vé thuộc tài khoản hiện tại.
+    $bookings = DB::table('DatVe as dv')
+        ->where('dv.MaNguoiDung', $user->MaNguoiDung)
+        ->select([
+            'dv.MaDatVe',
+            'dv.MaDatCho',
+            'dv.MaNguoiDung',
+            'dv.NgayDat',
+            'dv.EmailLienHe',
+            'dv.SDTLienHe',
+            'dv.TrangThai',
+            'dv.TongTien',
+            'dv.TienTe',
+            'dv.NguonDatVe',
+            'dv.MaOfferDuffel',
+            'dv.MaOrderDuffel',
+            'dv.DuLieuHanhTrinh',
+        ])
+        ->orderByDesc('dv.NgayDat')
+        ->orderByDesc('dv.MaDatVe')
+        ->get();
 
-        if (!$user || $user->VaiTro !== 'KhachHang') {
-            return response()->json([
-                'success' => false,
-                'message' => 'Bạn không có quyền truy cập chức năng này.',
-            ], 403);
-        }
+    // 2. Lấy danh sách hành khách của các đơn.
+    $bookingIds = $bookings->pluck('MaDatVe');
 
-        $tickets = DB::table('VeDienTu as vdt')
-            ->join(
-                'ChiTietDatVe as ct',
-                'vdt.MaChiTiet',
-                '=',
-                'ct.MaChiTiet'
-            )
-            ->join(
-                'DatVe as dv',
-                'ct.MaDatVe',
-                '=',
-                'dv.MaDatVe'
-            )
-            ->leftJoin(
-                'HanhKhach as hk',
-                'ct.MaHanhKhach',
-                '=',
-                'hk.MaHanhKhach'
-            )
-            ->where('dv.MaNguoiDung', $user->MaNguoiDung)
-            ->select([
-                'vdt.MaVe',
-                'vdt.MaChiTiet',
-                'vdt.SoVe',
-                'vdt.MaQR',
-                'vdt.NgayPhatHanh',
-                'vdt.TrangThai',
-                'dv.MaDatCho',
-                'hk.HoTen',
-            ])
-            ->orderByDesc('vdt.NgayPhatHanh')
-            ->orderByDesc('vdt.MaVe')
-            ->get();
+    $passengersByBooking = DB::table('ChiTietDatVe as ct')
+        ->join(
+            'HanhKhach as hk',
+            'ct.MaHanhKhach',
+            '=',
+            'hk.MaHanhKhach'
+        )
+        ->whereIn('ct.MaDatVe', $bookingIds)
+        ->select([
+            'ct.MaDatVe',
+            'hk.MaHanhKhach',
+            'hk.HoTen',
+            'hk.NgaySinh',
+            'hk.GioiTinh',
+            'hk.QuocTich',
+        ])
+        ->get()
+        ->groupBy('MaDatVe');
 
+    // 3. Chuẩn hóa dữ liệu trả về frontend.
+    $data = $bookings->map(function ($booking) use (
+        $passengersByBooking
+    ) {
+        $bookingData = (array) $booking;
+
+        $journeyJson = $bookingData['DuLieuHanhTrinh'] ?? null;
+
+        unset($bookingData['DuLieuHanhTrinh']);
+
+        $journeyData = json_decode(
+    $journeyJson ?? '',
+    true
+);
+
+$journeyData = is_array($journeyData)
+    ? $journeyData
+    : [];
+
+$slices = data_get(
+    $journeyData,
+    'DuLieuOrder.slices',
+    []
+);
+
+if (empty($slices)) {
+    $slices = data_get(
+        $journeyData,
+        'DuLieuOffer.slices',
+        []
+    );
+}
+
+$bookingData['HanhTrinh'] = array_map(
+    function ($slice) {
+        $segments = array_values(
+            array_filter($slice['segments'] ?? [], 'is_array')
+        );
+
+        $first = $segments[0] ?? [];
+        $last = $segments
+            ? $segments[count($segments) - 1]
+            : [];
+
+        $safeSegments = array_map(
+            function ($segment) {
+                return [
+                    'GioKhoiHanh' =>
+                        $segment['departing_at'] ?? null,
+
+                    'GioDen' =>
+                        $segment['arriving_at'] ?? null,
+
+                    'IATADi' =>
+                        $segment['origin']['iata_code'] ?? null,
+
+                    'TenSanBayDi' =>
+                        $segment['origin']['name'] ?? null,
+
+                    'IATADen' =>
+                        $segment['destination']['iata_code'] ?? null,
+
+                    'TenSanBayDen' =>
+                        $segment['destination']['name'] ?? null,
+
+                    'TenHang' =>
+                        $segment['marketing_carrier']['name']
+                        ?? $segment['operating_carrier']['name']
+                        ?? null,
+
+                    'SoHieuChuyenBay' =>
+                        $segment['marketing_carrier_flight_number']
+                        ?? $segment['operating_carrier_flight_number']
+                        ?? null,
+                ];
+            },
+            $segments
+        );
+
+        return [
+            'ThoiLuong' => $slice['duration'] ?? null,
+
+            'GioKhoiHanh' =>
+                $first['departing_at'] ?? null,
+
+            'GioDen' =>
+                $last['arriving_at'] ?? null,
+
+            'IATADi' =>
+                $first['origin']['iata_code'] ?? null,
+
+            'TenSanBayDi' =>
+                $first['origin']['name'] ?? null,
+
+            'IATADen' =>
+                $last['destination']['iata_code'] ?? null,
+
+            'TenSanBayDen' =>
+                $last['destination']['name'] ?? null,
+
+            'CacChangBay' => $safeSegments,
+        ];
+    },
+    array_values(array_filter($slices, 'is_array'))
+);
+
+$bookingData['ThongTinGia'] = [
+    'GiaGoc' => $journeyData['GiaGoc'] ?? null,
+    'TienTeGoc' => $journeyData['TienTeGoc'] ?? null,
+    'TyGia' => $journeyData['TyGia'] ?? null,
+];
+
+unset($bookingData['DuLieuHanhTrinh']);
+
+        $bookingData['HanhKhach'] =
+            $passengersByBooking
+                ->get($booking->MaDatVe, collect())
+                ->values();
+
+        return $bookingData;
+    });
+
+    return response()->json([
+        'success' => true,
+        'message' => 'Lấy lịch sử đặt vé thành công.',
+        'total' => $data->count(),
+        'data' => $data,
+    ]);
+}
+/**
+ * Vé điện tử của khách hàng.
+ */
+public function tickets(Request $request)
+{
+    $user = $request->user();
+
+    if (!$user || $user->VaiTro !== 'KhachHang') {
         return response()->json([
-            'success' => true,
-            'message' => 'Lấy danh sách vé điện tử thành công.',
-            'total' => $tickets->count(),
-            'data' => $tickets,
-        ]);
+            'success' => false,
+            'message' => 'Bạn không có quyền truy cập chức năng này.',
+        ], 403);
     }
+
+    $tickets = DB::table('VeDienTu as vdt')
+        ->join('ChiTietDatVe as ct', 'vdt.MaChiTiet', '=', 'ct.MaChiTiet')
+        ->join('DatVe as dv', 'ct.MaDatVe', '=', 'dv.MaDatVe')
+        ->leftJoin('HanhKhach as hk', 'ct.MaHanhKhach', '=', 'hk.MaHanhKhach')
+        ->where('dv.MaNguoiDung', $user->MaNguoiDung)
+        ->select([
+            'vdt.MaVe',
+            'vdt.MaChiTiet',
+            'vdt.SoVe',
+            'vdt.MaQR',
+            'vdt.NgayPhatHanh',
+            'vdt.TrangThai',
+            'dv.MaDatCho',
+            'hk.HoTen',
+        ])
+        ->orderByDesc('vdt.NgayPhatHanh')
+        ->orderByDesc('vdt.MaVe')
+        ->get();
+
+    return response()->json([
+        'success' => true,
+        'message' => 'Lấy danh sách vé điện tử thành công.',
+        'total' => $tickets->count(),
+        'data' => $tickets,
+    ]);
+}
 }

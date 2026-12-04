@@ -478,9 +478,9 @@ function FlightResults() {
         <h1>Chuyến bay phù hợp với bạn</h1>
 
         <p>
-          {search.from || "Tất cả sân bay"}
+          {search.fromLabel || search.from || "Tất cả sân bay"}
           {" → "}
-          {search.to || "Tất cả điểm đến"}
+          {search.toLabel || search.to || "Tất cả điểm đến"}
         </p>
 
         <p>

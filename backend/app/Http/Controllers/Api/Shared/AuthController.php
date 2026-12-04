@@ -48,7 +48,7 @@ class AuthController extends Controller
 
         // Khong cho phep tu dang ky tai khoan Admin
         $user->VaiTro = 'KhachHang';
-        $user->HoatDong = 1;
+        $user->HoatDong = true;
         $user->NgayTao = now();
         $user->save();
 
@@ -76,7 +76,7 @@ class AuthController extends Controller
 
         $user = NguoiDung::where('Email', $request->email)
             ->where('VaiTro', $role)
-            ->where('HoatDong', 1)
+            ->where('HoatDong', true)
             ->first();
 
         if (!$user || !Hash::check($request->password, $user->MatKhauMaHoa)) {

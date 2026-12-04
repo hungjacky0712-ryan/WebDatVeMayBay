@@ -1,5 +1,4 @@
-﻿
-import { useState } from "react";
+﻿import { useState } from "react";
 import { useNavigate } from "react-router-dom";
 
 import "../App.css";
@@ -7,6 +6,30 @@ import "../App.css";
 const API_BASE_URL = (
   import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000"
 ).replace(/\/+$/, "");
+
+// Khách chọn tên thành phố/sân bay; hệ thống dùng mã IATA làm giá trị.
+const AIRPORTS = [
+  { code: "SGN", label: "TP. Hồ Chí Minh – Sân bay Tân Sơn Nhất (SGN)" },
+  { code: "HAN", label: "Hà Nội – Sân bay Nội Bài (HAN)" },
+  { code: "DAD", label: "Đà Nẵng – Sân bay Đà Nẵng (DAD)" },
+  { code: "PQC", label: "Phú Quốc – Sân bay Phú Quốc (PQC)" },
+  { code: "CXR", label: "Nha Trang – Sân bay Cam Ranh (CXR)" },
+];
+
+const getLocalDateString = (date) => {
+  const year = date.getFullYear();
+  const month = String(date.getMonth() + 1).padStart(2, "0");
+  const day = String(date.getDate()).padStart(2, "0");
+  return `${year}-${month}-${day}`;
+};
+
+const getNextDate = (dateString) => {
+  if (!dateString) return "";
+  const [year, month, day] = dateString.split("-").map(Number);
+  const date = new Date(year, month - 1, day);
+  date.setDate(date.getDate() + 1);
+  return getLocalDateString(date);
+};
 
 function Home() {
   const navigate = useNavigate();
@@ -49,8 +72,8 @@ function Home() {
   });
 
   const [trip, setTrip] = useState("round");
-  const [from, setFrom] = useState("TP. Hồ Chí Minh (SGN)");
-  const [to, setTo] = useState("Hà Nội (HAN)");
+  const [from, setFrom] = useState("SGN");
+  const [to, setTo] = useState("HAN");
   const [departure, setDeparture] = useState("");
   const [returnDate, setReturnDate] = useState("");
   const [passengers, setPassengers] = useState(1);
@@ -103,15 +126,21 @@ function Home() {
       return;
     }
 
-    if (trip === "round" && returnDate < departure) {
-      alert("Ngày về phải từ ngày đi trở đi!");
+    // Backend Duffel yêu cầu ngày về phải sau ngày đi.
+    if (trip === "round" && returnDate <= departure) {
+      alert("Ngày về phải sau ngày đi ít nhất một ngày!");
       return;
     }
+
+    const fromAirport = AIRPORTS.find((airport) => airport.code === from);
+    const toAirport = AIRPORTS.find((airport) => airport.code === to);
 
     navigate("/flights", {
       state: {
         from,
         to,
+        fromLabel: fromAirport?.label || from,
+        toLabel: toAirport?.label || to,
         departure,
         returnDate: trip === "round" ? returnDate : "",
         passengers,
@@ -263,12 +292,13 @@ function Home() {
                 <select
                   value={from}
                   onChange={(e) => setFrom(e.target.value)}
+                  required
                 >
-                  <option>TP. Hồ Chí Minh (SGN)</option>
-                  <option>Hà Nội (HAN)</option>
-                  <option>Đà Nẵng (DAD)</option>
-                  <option>Phú Quốc (PQC)</option>
-                  <option>Nha Trang (CXR)</option>
+                  {AIRPORTS.map((airport) => (
+                    <option key={airport.code} value={airport.code}>
+                      {airport.label}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -278,12 +308,13 @@ function Home() {
                 <select
                   value={to}
                   onChange={(e) => setTo(e.target.value)}
+                  required
                 >
-                  <option>Hà Nội (HAN)</option>
-                  <option>TP. Hồ Chí Minh (SGN)</option>
-                  <option>Đà Nẵng (DAD)</option>
-                  <option>Phú Quốc (PQC)</option>
-                  <option>Nha Trang (CXR)</option>
+                  {AIRPORTS.map((airport) => (
+                    <option key={airport.code} value={airport.code}>
+                      {airport.label}
+                    </option>
+                  ))}
                 </select>
               </div>
 
@@ -293,11 +324,12 @@ function Home() {
                 <input
                   type="date"
                   value={departure}
-                  min={new Date().toLocaleDateString("en-CA")}
+                  min={getLocalDateString(new Date())}
                   onChange={(e) => {
-                    setDeparture(e.target.value);
+                    const nextDeparture = e.target.value;
+                    setDeparture(nextDeparture);
 
-                    if (returnDate && e.target.value > returnDate) {
+                    if (returnDate && returnDate <= nextDeparture) {
                       setReturnDate("");
                     }
                   }}
@@ -312,8 +344,9 @@ function Home() {
                   <input
                     type="date"
                     value={returnDate}
-                    min={departure || new Date().toLocaleDateString("en-CA")}
+                    min={departure ? getNextDate(departure) : ""}
                     onChange={(e) => setReturnDate(e.target.value)}
+                    disabled={!departure}
                     required
                   />
                 </div>
