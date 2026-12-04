@@ -1,26 +1,45 @@
-﻿
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
-
+﻿import {
+  BrowserRouter,
+  Routes,
+  Route,
+  Navigate,
+  useLocation,
+} from "react-router-dom";
 import Home from "./pages/Home";
 import FlightResults from "./pages/FlightResults";
 
 import CustomerLogin from "./pages/CustomerLogin";
 import CustomerRegister from "./pages/CustomerRegister";
 
-import AirportManagement from "./pages/admin/AirportManagement";
-import AircraftManagement from "./pages/admin/AircraftManagement";
 import AdminLogin from "./pages/admin/AdminLogin";
 import AdminDashboard from "./pages/admin/AdminDashboard";
+<<<<<<< HEAD
 import FlightManagement from "./pages/admin/FlightManagement";
 import PassengerManagement from "./pages/admin/PassengerManagement";
 import ThanhToan from "./pages/ThanhToan";
 import XacNhanThanhToan from "./pages/XacNhanThanhToan";
+=======
+import BookingManagement from "./pages/admin/BookingManagement";
+import CustomerManagement from "./pages/admin/CustomerManagement";
+import PaymentManagement from "./pages/admin/PaymentManagement";
+import FlightLookup from "./pages/admin/FlightLookup";
+import DuffelIntegration from "./pages/admin/DuffelIntegration";
+>>>>>>> 748fc4ea7c1bceeb7e692cbfa0405130fe47316e
 
 import UserLayout from "./layouts/UserLayout";
 import UserDashboard from "./pages/user/UserDashboard";
 
+// Các trang chức năng khách hàng
+import FlightSearch from "./pages/user/FlightSearch";
+import Booking from "./pages/user/Booking";
+import Payment from "./pages/user/Payment";
+import MyBookings from "./pages/user/MyBookings";
+import ETicket from "./pages/user/ETicket";
+import UserProfile from "./pages/user/UserProfile";
+
 import "./App.css";
 
+// BẢO VỆ ROUTE ADMIN
 function ProtectedAdminRoute({ children }) {
   const token = sessionStorage.getItem("admin_token");
 
@@ -31,21 +50,28 @@ function ProtectedAdminRoute({ children }) {
   return children;
 }
 
+// BẢO VỆ ROUTE KHÁCH HÀNG
 function ProtectedCustomerRoute({ children }) {
+  const location = useLocation();
   const token = sessionStorage.getItem("customer_token");
 
   if (!token) {
-    return <Navigate to="/login" replace />;
+    return (
+      <Navigate
+        to="/login"
+        replace
+        state={{ from: location }}
+      />
+    );
   }
 
   return children;
 }
-
 function App() {
   return (
     <BrowserRouter>
       <Routes>
-        {/* Trang khách hàng */}
+        {/* TRANG CHỦ */}
         <Route path="/" element={<Home />} />
         <Route path="/flights" element={<FlightResults />} />
         <Route path="/login" element={<CustomerLogin />} />
@@ -53,6 +79,25 @@ function App() {
         <Route path="/thanh-toan" element={<ThanhToan />} />
         <Route path="/xac-nhan-thanh-toan"element={<XacNhanThanhToan />}/>
         {/* Trang khách hàng đã đăng nhập */}
+
+        {/* KẾT QUẢ TÌM CHUYẾN BAY CÔNG KHAI */}
+        <Route
+          path="/flights"
+          element={<FlightResults />}
+        />
+
+        {/* ĐĂNG NHẬP / ĐĂNG KÝ KHÁCH HÀNG */}
+        <Route
+          path="/login"
+          element={<CustomerLogin />}
+        />
+
+        <Route
+          path="/register"
+          element={<CustomerRegister />}
+        />
+
+        {/* KHU VỰC KHÁCH HÀNG */}
         <Route
           path="/user"
           element={
@@ -63,14 +108,57 @@ function App() {
         >
           <Route
             index
-            element={<Navigate to="/user/dashboard" replace />}
+            element={
+              <Navigate
+                to="/user/dashboard"
+                replace
+              />
+            }
           />
-          <Route path="dashboard" element={<UserDashboard />} />
+
+          <Route
+            path="dashboard"
+            element={<UserDashboard />}
+          />
+
+          <Route
+            path="flights"
+            element={<FlightSearch />}
+          />
+
+          <Route
+            path="booking"
+            element={<Booking />}
+          />
+
+          <Route
+            path="payment"
+            element={<Payment />}
+          />
+
+          <Route
+            path="bookings"
+            element={<MyBookings />}
+          />
+
+          <Route
+            path="tickets"
+            element={<ETicket />}
+          />
+
+          <Route
+            path="profile"
+            element={<UserProfile />}
+          />
         </Route>
 
-        {/* Trang quản trị */}
-        <Route path="/admin/login" element={<AdminLogin />} />
+        {/* ĐĂNG NHẬP ADMIN */}
+        <Route
+          path="/admin/login"
+          element={<AdminLogin />}
+        />
 
+        {/* DASHBOARD ADMIN */}
         <Route
           path="/admin/dashboard"
           element={
@@ -80,44 +168,61 @@ function App() {
           }
         />
 
+        {/* QUẢN LÝ ĐẶT VÉ */}
         <Route
-          path="/admin/sanbay"
+          path="/admin/bookings"
           element={
             <ProtectedAdminRoute>
-              <AirportManagement />
+              <BookingManagement />
             </ProtectedAdminRoute>
           }
         />
 
+        {/* QUẢN LÝ KHÁCH HÀNG */}
         <Route
-          path="/admin/maybay"
+          path="/admin/customers"
           element={
             <ProtectedAdminRoute>
-              <AircraftManagement />
+              <CustomerManagement />
             </ProtectedAdminRoute>
           }
         />
 
+        {/* QUẢN LÝ THANH TOÁN */}
         <Route
-          path="/admin/chuyenbay"
+          path="/admin/payments"
           element={
             <ProtectedAdminRoute>
-              <FlightManagement />
+              <PaymentManagement />
             </ProtectedAdminRoute>
           }
         />
 
+        {/* TRA CỨU CHUYẾN BAY */}
         <Route
-          path="/admin/hanhkhach"
+          path="/admin/flights"
           element={
             <ProtectedAdminRoute>
-              <PassengerManagement />
+              <FlightLookup />
             </ProtectedAdminRoute>
           }
         />
 
-        {/* Đường dẫn không tồn tại */}
-        <Route path="*" element={<Navigate to="/" replace />} />
+        {/* TÍCH HỢP DUFFEL */}
+        <Route
+          path="/admin/integrations"
+          element={
+            <ProtectedAdminRoute>
+              <DuffelIntegration />
+            </ProtectedAdminRoute>
+          }
+        />
+
+        {/* ROUTE KHÔNG TỒN TẠI */}
+        <Route
+          path="*"
+          element={<Navigate to="/" replace />}
+        />
       </Routes>
     </BrowserRouter>
   );

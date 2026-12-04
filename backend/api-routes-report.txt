@@ -1,0 +1,38 @@
+﻿
+
+  GET|HEAD  api/chuyenbay ... Api\ChuyenBayController@index
+  POST      api/chuyenbay ... Api\ChuyenBayController@store
+  GET|HEAD  api/chuyenbay/{id} Api\ChuyenBayController@show
+  PUT       api/chuyenbay/{id} Api\ChuyenBayController@updΓÇª
+  PATCH     api/chuyenbay/{id} Api\ChuyenBayController@updΓÇª
+  DELETE    api/chuyenbay/{id} Api\ChuyenBayController@desΓÇª
+  POST      api/customer/login Api\AuthController@customerΓÇª
+  GET|HEAD  api/datve ........... Api\DatVeController@index
+  GET|HEAD  api/datve/{id} ....... Api\DatVeController@show
+  POST      api/duffel/flights/search Api\DuffelFlightContΓÇª
+  GET|HEAD  api/hanghangkhong ........... routes/api.php:57
+  GET|HEAD  api/hanhkhach ... Api\HanhKhachController@index
+  POST      api/hanhkhach ... Api\HanhKhachController@store
+  GET|HEAD  api/hanhkhach/{id} Api\HanhKhachController@show
+  PUT       api/hanhkhach/{id} Api\HanhKhachController@updΓÇª
+  DELETE    api/hanhkhach/{id} Api\HanhKhachController@desΓÇª
+  POST      api/login ............ Api\AuthController@login
+  POST      api/logout .......... Api\AuthController@logout
+  GET|HEAD  api/maybay ......... Api\MayBayController@index
+  POST      api/maybay ......... Api\MayBayController@store
+  GET|HEAD  api/maybay/{id} ..... Api\MayBayController@show
+  PUT       api/maybay/{id} ... Api\MayBayController@update
+  PATCH     api/maybay/{id} ... Api\MayBayController@update
+  DELETE    api/maybay/{id} .. Api\MayBayController@destroy
+  POST      api/register ...... Api\AuthController@register
+  GET|HEAD  api/sanbay ......... Api\SanBayController@index
+  POST      api/sanbay ......... Api\SanBayController@store
+  GET|HEAD  api/sanbay/{sanbay} . Api\SanBayController@show
+  PUT       api/sanbay/{sanbay} Api\SanBayController@update
+  PATCH     api/sanbay/{sanbay} Api\SanBayController@update
+  DELETE    api/sanbay/{sanbay} Api\SanBayController@destrΓÇª
+  GET|HEAD  api/tables ................. routes/api.php:196
+  GET|HEAD  api/test-db ................ routes/api.php:166
+
+                                        Showing [33] routes
+

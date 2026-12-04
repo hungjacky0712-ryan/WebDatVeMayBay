@@ -3,27 +3,38 @@
 use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\DB;
 
-use App\Http\Controllers\Api\AuthController;
-use App\Http\Controllers\Api\SanBayController;
-use App\Http\Controllers\Api\MayBayController;
-use App\Http\Controllers\Api\ChuyenBayController;
-use App\Http\Controllers\Api\HanhKhachController;
-use App\Http\Controllers\Api\DuffelFlightController;
+use App\Http\Controllers\Api\Admin\DatVeController;
+use App\Http\Controllers\Api\Admin\HanhKhachController;
+use App\Http\Controllers\Api\Admin\CustomerManagementController;
+use App\Http\Controllers\Api\Admin\PaymentManagementController;
 
+use App\Http\Controllers\Api\Shared\AuthController;
+use App\Http\Controllers\Api\Shared\SanBayController;
+use App\Http\Controllers\Api\Shared\MayBayController;
+use App\Http\Controllers\Api\Shared\DuffelFlightController;
+
+
+use App\Http\Controllers\Api\User\ChuyenBayController;
+use App\Http\Controllers\Api\User\UserProfileController;
+use App\Http\Controllers\Api\User\UserBookingController;
 use App\Http\Middleware\AdminOnly;
 
 
-// =====================================================
-// 1. DANG NHAP ADMIN
-// =====================================================
+/*
+|--------------------------------------------------------------------------
+| 1. ĐĂNG NHẬP ADMIN
+|--------------------------------------------------------------------------
+*/
 
 Route::post('/login', [AuthController::class, 'login'])
     ->middleware('throttle:5,1');
 
 
-// =====================================================
-// 2. DANG KY VA DANG NHAP KHACH HANG
-// =====================================================
+/*
+|--------------------------------------------------------------------------
+| 2. ĐĂNG KÝ VÀ ĐĂNG NHẬP KHÁCH HÀNG
+|--------------------------------------------------------------------------
+*/
 
 Route::post('/register', [AuthController::class, 'register'])
     ->middleware('throttle:5,1');
@@ -32,52 +43,60 @@ Route::post('/customer/login', [AuthController::class, 'customerLogin'])
     ->middleware('throttle:5,1');
 
 
-// =====================================================
-// 3. API CONG KHAI - SAN BAY
-// =====================================================
+/*
+|--------------------------------------------------------------------------
+| 3. API CÔNG KHAI - SÂN BAY
+|--------------------------------------------------------------------------
+*/
 
 Route::get('/sanbay', [SanBayController::class, 'index']);
 
 Route::get('/sanbay/{sanbay}', [SanBayController::class, 'show']);
 
 
-// =====================================================
-// 4. API CONG KHAI - MAY BAY
-// =====================================================
+/*
+|--------------------------------------------------------------------------
+| 4. API CÔNG KHAI - MÁY BAY
+|--------------------------------------------------------------------------
+*/
 
 Route::get('/maybay', [MayBayController::class, 'index']);
 
 Route::get('/maybay/{id}', [MayBayController::class, 'show']);
 
 
-// =====================================================
-// 5. API CONG KHAI - HANG HANG KHONG
-// =====================================================
+/*
+|--------------------------------------------------------------------------
+| 5. API CÔNG KHAI - HÃNG HÀNG KHÔNG
+|--------------------------------------------------------------------------
+*/
 
 Route::get('/hanghangkhong', function () {
-
     return response()->json([
         'success' => true,
         'data' => DB::table('HangHangKhong')
             ->orderBy('MaHang')
             ->get()
     ]);
-
 });
 
 
-// =====================================================
-// 6. API CONG KHAI - CHUYEN BAY DATABASE
-// =====================================================
+/*
+|--------------------------------------------------------------------------
+| 6. API CÔNG KHAI - CHUYẾN BAY DATABASE
+|--------------------------------------------------------------------------
+*/
 
 Route::get('/chuyenbay', [ChuyenBayController::class, 'index']);
 
 Route::get('/chuyenbay/{id}', [ChuyenBayController::class, 'show']);
 
 
-// =====================================================
-// 7. API CONG KHAI - DUFFEL FLIGHT API
-// =====================================================
+/*
+|--------------------------------------------------------------------------
+| 7. API CÔNG KHAI - DUFFEL FLIGHT API
+|--------------------------------------------------------------------------
+*/
 
 Route::post('/duffel/flights/search', [
     DuffelFlightController::class,
@@ -85,83 +104,227 @@ Route::post('/duffel/flights/search', [
 ]);
 
 
-// =====================================================
-// 8. CAC API YEU CAU DANG NHAP SANCTUM
-// =====================================================
+/*
+|--------------------------------------------------------------------------
+| 8. API YÊU CẦU ĐĂNG NHẬP SANCTUM
+|--------------------------------------------------------------------------
+*/
 
 Route::middleware('auth:sanctum')->group(function () {
 
-    // -------------------------------------------------
-    // DANG XUAT
-    // -------------------------------------------------
+    /*
+    |--------------------------------------------------------------------------
+    | ĐĂNG XUẤT
+    |--------------------------------------------------------------------------
+    */
 
     Route::post('/logout', [AuthController::class, 'logout']);
 
 
-    // =================================================
-    // 9. CAC API CHI DANH CHO QUAN TRI VIEN
-    // =================================================
+    /*
+    |--------------------------------------------------------------------------
+    | 9. API KHÁCH HÀNG
+    |--------------------------------------------------------------------------
+    |
+    | Những API này yêu cầu đăng nhập bằng customer_token.
+    | UserProfileController tự kiểm tra VaiTro = KhachHang.
+    |
+    */
+
+    Route::prefix('user')->group(function () {
+
+        // Hồ sơ khách hàng
+        Route::get('/profile', [
+            UserProfileController::class,
+            'show'
+        ]);
+
+        Route::put('/profile', [
+            UserProfileController::class,
+            'update'
+        ]);
+        // Lịch sử đặt vé của khách hàng
+Route::get('/bookings', [
+    UserBookingController::class,
+    'bookings'
+]);
+Route::post('/bookings', [
+    UserBookingController::class,
+    'store'
+]);
+
+// Vé điện tử của khách hàng
+Route::get('/tickets', [
+    UserBookingController::class,
+    'tickets'
+]);
+
+    });
+
+
+    /*
+    |--------------------------------------------------------------------------
+    | 10. API CHỈ DÀNH CHO QUẢN TRỊ VIÊN
+    |--------------------------------------------------------------------------
+    */
 
     Route::middleware(AdminOnly::class)->group(function () {
 
+        /*
+        |--------------------------------------------------------------------------
+        | QUẢN LÝ KHÁCH HÀNG
+        |--------------------------------------------------------------------------
+        */
 
-        // ---------------------------------------------
-        // CRUD SAN BAY
-        // ---------------------------------------------
+        Route::prefix('admin/customers')->group(function () {
 
-        Route::post('/sanbay', [SanBayController::class, 'store']);
+            Route::get('/', [
+                CustomerManagementController::class,
+                'index'
+            ]);
 
-        Route::put('/sanbay/{sanbay}', [SanBayController::class, 'update']);
+            Route::get('/{id}', [
+                CustomerManagementController::class,
+                'show'
+            ]);
 
-        Route::patch('/sanbay/{sanbay}', [SanBayController::class, 'update']);
+            Route::patch('/{id}/status', [
+                CustomerManagementController::class,
+                'updateStatus'
+            ]);
 
-        Route::delete('/sanbay/{sanbay}', [SanBayController::class, 'destroy']);
-
-
-        // ---------------------------------------------
-        // CRUD MAY BAY
-        // ---------------------------------------------
-
-        Route::post('/maybay', [MayBayController::class, 'store']);
-
-        Route::put('/maybay/{id}', [MayBayController::class, 'update']);
-
-        Route::patch('/maybay/{id}', [MayBayController::class, 'update']);
-
-        Route::delete('/maybay/{id}', [MayBayController::class, 'destroy']);
-
-
-        // ---------------------------------------------
-        // CRUD CHUYEN BAY
-        // ---------------------------------------------
-
-        Route::post('/chuyenbay', [ChuyenBayController::class, 'store']);
-
-        Route::put('/chuyenbay/{id}', [ChuyenBayController::class, 'update']);
-
-        Route::patch('/chuyenbay/{id}', [ChuyenBayController::class, 'update']);
-
-        Route::delete('/chuyenbay/{id}', [ChuyenBayController::class, 'destroy']);
+        });
 
 
-        // ---------------------------------------------
-        // QUAN LY HANH KHACH
-        // ---------------------------------------------
+        /*
+        |--------------------------------------------------------------------------
+        | QUẢN LÝ THANH TOÁN
+        |--------------------------------------------------------------------------
+        */
 
-        Route::get('/hanhkhach', [HanhKhachController::class, 'index']);
+        Route::prefix('admin/payments')->group(function () {
 
-        Route::get('/hanhkhach/{id}', [HanhKhachController::class, 'show']);
+            Route::get('/', [
+                PaymentManagementController::class,
+                'index'
+            ]);
 
-        Route::post('/hanhkhach', [HanhKhachController::class, 'store']);
+            Route::get('/{id}', [
+                PaymentManagementController::class,
+                'show'
+            ]);
 
-        Route::put('/hanhkhach/{id}', [HanhKhachController::class, 'update']);
-
-        Route::delete('/hanhkhach/{id}', [HanhKhachController::class, 'destroy']);
+        });
 
 
-        // ---------------------------------------------
-        // KIEM TRA DATABASE
-        // ---------------------------------------------
+        /*
+        |--------------------------------------------------------------------------
+        | QUẢN LÝ SÂN BAY
+        |--------------------------------------------------------------------------
+        */
+
+        Route::post('/sanbay', [
+            SanBayController::class,
+            'store'
+        ]);
+
+        Route::put('/sanbay/{sanbay}', [
+            SanBayController::class,
+            'update'
+        ]);
+
+        Route::patch('/sanbay/{sanbay}', [
+            SanBayController::class,
+            'update'
+        ]);
+
+        Route::delete('/sanbay/{sanbay}', [
+            SanBayController::class,
+            'destroy'
+        ]);
+
+
+        /*
+        |--------------------------------------------------------------------------
+        | QUẢN LÝ MÁY BAY
+        |--------------------------------------------------------------------------
+        */
+
+        Route::post('/maybay', [
+            MayBayController::class,
+            'store'
+        ]);
+
+        Route::put('/maybay/{id}', [
+            MayBayController::class,
+            'update'
+        ]);
+
+        Route::patch('/maybay/{id}', [
+            MayBayController::class,
+            'update'
+        ]);
+
+        Route::delete('/maybay/{id}', [
+            MayBayController::class,
+            'destroy'
+        ]);
+
+
+        /*
+        |--------------------------------------------------------------------------
+        | QUẢN LÝ HÀNH KHÁCH
+        |--------------------------------------------------------------------------
+        */
+
+        Route::get('/hanhkhach', [
+            HanhKhachController::class,
+            'index'
+        ]);
+
+        Route::get('/hanhkhach/{id}', [
+            HanhKhachController::class,
+            'show'
+        ]);
+
+        Route::post('/hanhkhach', [
+            HanhKhachController::class,
+            'store'
+        ]);
+
+        Route::put('/hanhkhach/{id}', [
+            HanhKhachController::class,
+            'update'
+        ]);
+
+        Route::delete('/hanhkhach/{id}', [
+            HanhKhachController::class,
+            'destroy'
+        ]);
+
+
+        /*
+        |--------------------------------------------------------------------------
+        | QUẢN LÝ ĐẶT VÉ
+        |--------------------------------------------------------------------------
+        */
+
+        Route::get('/datve', [
+            DatVeController::class,
+            'index'
+        ]);
+
+        Route::get('/datve/{id}', [
+            DatVeController::class,
+            'show'
+        ]);
+
+
+        /*
+        |--------------------------------------------------------------------------
+        | KIỂM TRA DATABASE
+        |--------------------------------------------------------------------------
+        */
 
         Route::get('/test-db', function () {
 
@@ -182,9 +345,11 @@ Route::middleware('auth:sanctum')->group(function () {
         });
 
 
-        // ---------------------------------------------
-        // DANH SACH BANG DATABASE
-        // ---------------------------------------------
+        /*
+        |--------------------------------------------------------------------------
+        | DANH SÁCH BẢNG DATABASE
+        |--------------------------------------------------------------------------
+        */
 
         Route::get('/tables', function () {
 
@@ -195,7 +360,10 @@ Route::middleware('auth:sanctum')->group(function () {
                 ORDER BY TABLE_NAME
             ");
 
-            return response()->json($tables);
+            return response()->json([
+                'success' => true,
+                'data' => $tables
+            ]);
 
         });
 

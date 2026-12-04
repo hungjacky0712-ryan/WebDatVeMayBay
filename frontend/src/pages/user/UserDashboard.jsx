@@ -1,4 +1,3 @@
-
 import { useNavigate } from "react-router-dom";
 import "./UserDashboard.css";
 
@@ -6,40 +5,38 @@ const features = [
   {
     icon: "✈",
     title: "Tìm chuyến bay",
-    description: "Tìm kiếm chuyến bay phù hợp với hành trình của bạn.",
+    description: "Tìm kiếm chuyến bay và lựa chọn hành trình phù hợp.",
     path: "/user/flights",
-    status: "Sẵn sàng",
-    active: true,
   },
   {
     icon: "▣",
     title: "Đặt vé máy bay",
-    description: "Lựa chọn chuyến bay và nhập thông tin hành khách.",
-    status: "Đang phát triển",
+    description: "Nhập thông tin hành khách và quản lý đơn đặt vé.",
+    path: "/user/booking",
   },
   {
     icon: "▤",
     title: "Thanh toán",
     description: "Theo dõi và thực hiện thanh toán đơn đặt vé.",
-    status: "Đang phát triển",
+    path: "/user/payment",
   },
   {
     icon: "▥",
     title: "Lịch sử đặt vé",
-    description: "Xem lại các đơn đặt vé đã thực hiện.",
-    status: "Đang phát triển",
+    description: "Theo dõi các đơn đặt vé và trạng thái hành trình.",
+    path: "/user/bookings",
   },
   {
     icon: "▧",
     title: "Vé điện tử",
-    description: "Tra cứu thông tin vé máy bay của bạn.",
-    status: "Đang phát triển",
+    description: "Tra cứu thông tin và xem vé điện tử.",
+    path: "/user/e-ticket",
   },
   {
     icon: "♙",
     title: "Thông tin cá nhân",
     description: "Quản lý và cập nhật thông tin tài khoản.",
-    status: "Đang phát triển",
+    path: "/user/profile",
   },
 ];
 
@@ -50,11 +47,12 @@ export default function UserDashboard() {
     <div className="user-dashboard">
       <section className="user-welcome">
         <div>
-          <span className="welcome-label">CUSTOMER PORTAL</span>
+          <span className="welcome-label">DVMB AIR CUSTOMER PORTAL</span>
           <h1>Xin chào, Quý khách!</h1>
           <p>
-            Chào mừng bạn đến với hệ thống đặt vé máy bay.
-            Hãy bắt đầu hành trình tiếp theo của mình.
+            Chào mừng bạn đến với DVMB AIR.
+            Quản lý hành trình, đặt vé và theo dõi chuyến bay
+            của bạn tại một nơi.
           </p>
 
           <button onClick={() => navigate("/user/flights")}>
@@ -68,38 +66,29 @@ export default function UserDashboard() {
       <section className="user-section">
         <div className="user-section-heading">
           <div>
-            <h2>Trung tâm tiện ích</h2>
-            <p>Các chức năng dành cho khách hàng</p>
+            <h2>Trung tâm khách hàng</h2>
+            <p>Toàn bộ tiện ích dành cho tài khoản DVMB AIR</p>
           </div>
         </div>
 
         <div className="user-feature-grid">
-          {features.map((feature, index) => (
+          {features.map((feature) => (
             <article
-              className={`user-feature-card ${
-                feature.active ? "available" : "unavailable"
-              }`}
-              key={index}
+              className="user-feature-card available"
+              key={feature.path}
             >
               <div className="feature-top">
                 <div className="feature-icon">{feature.icon}</div>
-                <span
-                  className={`feature-status ${
-                    feature.active ? "ready" : "pending"
-                  }`}
-                >
-                  {feature.status}
+                <span className="feature-status ready">
+                  Truy cập
                 </span>
               </div>
 
               <h3>{feature.title}</h3>
               <p>{feature.description}</p>
 
-              <button
-                disabled={!feature.active}
-                onClick={() => feature.path && navigate(feature.path)}
-              >
-                {feature.active ? "Truy cập chức năng →" : "Sắp ra mắt"}
+              <button onClick={() => navigate(feature.path)}>
+                Truy cập chức năng →
               </button>
             </article>
           ))}
@@ -109,10 +98,10 @@ export default function UserDashboard() {
       <section className="user-notice">
         <div className="notice-icon">ⓘ</div>
         <div>
-          <strong>Thông báo dành cho khách hàng</strong>
+          <strong>DVMB AIR – Hệ thống đặt vé máy bay</strong>
           <p>
-            Một số chức năng đang trong quá trình hoàn thiện.
-            Chúng tôi sẽ sớm cập nhật để mang đến trải nghiệm tốt hơn.
+            Quản lý thông tin cá nhân, đặt vé, thanh toán,
+            lịch sử giao dịch và vé điện tử ngay trên tài khoản của bạn.
           </p>
         </div>
       </section>
