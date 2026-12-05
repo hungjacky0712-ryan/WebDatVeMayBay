@@ -36,4 +36,15 @@ return [
         'base_url' => env('DUFFEL_API_URL', 'https://api.duffel.com'),
     ],
 
+    // SePay QR + Webhook configuration.
+    'sepay' => [
+        'webhook_secret' => env('SEPAY_WEBHOOK_SECRET'),
+        'bank_code' => env('SEPAY_BANK_CODE'),
+        'account_number' => env('SEPAY_ACCOUNT_NUMBER'),
+        'account_holder' => env('SEPAY_ACCOUNT_HOLDER'),
+        'qr_base_url' => env('SEPAY_QR_BASE_URL', 'https://vietqr.app/img'),
+        'payment_prefix' => env('SEPAY_PAYMENT_PREFIX', 'DVMB'),
+        'payment_expire_minutes' => (int) env('SEPAY_PAYMENT_EXPIRE_MINUTES', 15),
+        'timestamp_tolerance' => (int) env('SEPAY_WEBHOOK_TIMESTAMP_TOLERANCE', 300),
+    ],
 ];

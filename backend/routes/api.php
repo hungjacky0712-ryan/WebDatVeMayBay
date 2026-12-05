@@ -17,6 +17,9 @@ use App\Http\Controllers\Api\Shared\DuffelFlightController;
 use App\Http\Controllers\Api\User\ChuyenBayController;
 use App\Http\Controllers\Api\User\UserProfileController;
 use App\Http\Controllers\Api\User\UserBookingController;
+use App\Http\Controllers\Api\Shared\SepayWebhookController;
+use App\Http\Controllers\Api\User\SepayPaymentController;
+use App\Http\Controllers\Api\Admin\SepayPaymentAdminController;
 use App\Http\Middleware\AdminOnly;
 
 
@@ -110,6 +113,8 @@ Route::post('/duffel/flights/search', [
 |--------------------------------------------------------------------------
 */
 
+// SePay webhook: public route; HMAC validation runs inside the controller.
+Route::post('/sepay/webhook', [SepayWebhookController::class, 'handle'])->middleware('throttle:120,1');
 Route::middleware('auth:sanctum')->group(function () {
 
     /*
@@ -132,6 +137,9 @@ Route::middleware('auth:sanctum')->group(function () {
     */
 
     Route::prefix('user')->group(function () {
+        Route::post('/payments/sepay', [SepayPaymentController::class, 'store']);
+        Route::get('/payments/sepay/{id}', [SepayPaymentController::class, 'show'])->whereNumber('id');
+
 
         // Hồ sơ khách hàng
         Route::get('/profile', [
@@ -169,6 +177,12 @@ Route::get('/tickets', [
     */
 
     Route::middleware(AdminOnly::class)->group(function () {
+        Route::prefix('admin/sepay-payments')->group(function () {
+            Route::get('/', [SepayPaymentAdminController::class, 'index']);
+            Route::get('/{id}', [SepayPaymentAdminController::class, 'show'])->whereNumber('id');
+            Route::post('/{eventId}/confirm', [SepayPaymentAdminController::class, 'confirm'])->whereNumber('eventId');
+        });
+
 
         /*
         |--------------------------------------------------------------------------

@@ -1,4 +1,4 @@
-﻿import {
+import {
   BrowserRouter,
   Routes,
   Route,
@@ -16,7 +16,7 @@ import AdminDashboard from "./pages/admin/AdminDashboard";
 
 import BookingManagement from "./pages/admin/BookingManagement";
 import CustomerManagement from "./pages/admin/CustomerManagement";
-import PaymentManagement from "./pages/admin/PaymentManagement";
+import SepayPaymentReview from "./pages/admin/SepayPaymentReview";
 
 import ThanhToan from "./pages/ThanhToan";
 import XacNhanThanhToan from "./pages/XacNhanThanhToan";
@@ -187,7 +187,7 @@ function App() {
           path="/admin/payments"
           element={
             <ProtectedAdminRoute>
-              <PaymentManagement />
+              <SepayPaymentReview />
             </ProtectedAdminRoute>
           }
         />
