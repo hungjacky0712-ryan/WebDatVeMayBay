@@ -1,4 +1,4 @@
-﻿import { useNavigate } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import "./AdminDashboard.css";
 
 function AdminDashboard() {
@@ -25,20 +25,6 @@ function AdminDashboard() {
       icon: "💳",
       color: "purple",
       path: "/admin/payments",
-    },
-    {
-      title: "Tra cứu chuyến bay",
-      description: "Tìm kiếm chuyến bay và giá vé thông qua Duffel API.",
-      icon: "✈️",
-      color: "blue",
-      path: "/admin/flights",
-    },
-    {
-      title: "Tích hợp Duffel API",
-      description: "Xem thông tin cấu hình và quy trình tích hợp nhà cung cấp.",
-      icon: "🔌",
-      color: "green",
-      path: "/admin/integrations",
     },
   ];
 
@@ -90,8 +76,7 @@ function AdminDashboard() {
             <h1>Hệ thống quản trị DVMB AIR</h1>
 
             <p>
-              Quản lý hoạt động đặt vé máy bay, khách hàng,
-              thanh toán và dữ liệu chuyến bay.
+              Quản lý đơn đặt vé, khách hàng và đối soát thanh toán.
               Chọn phân hệ cần sử dụng bên dưới.
             </p>
           </div>
@@ -101,7 +86,7 @@ function AdminDashboard() {
           <div>
             <h2>Các phân hệ quản trị</h2>
             <p>
-              Năm phân hệ phục vụ quản lý và vận hành hệ thống.
+              Ba phân hệ chính phục vụ quản lý và vận hành hệ thống.
             </p>
           </div>
         </div>
