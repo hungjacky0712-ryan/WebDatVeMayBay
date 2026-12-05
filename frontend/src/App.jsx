@@ -16,7 +16,7 @@ import AdminDashboard from "./pages/admin/AdminDashboard";
 
 import BookingManagement from "./pages/admin/BookingManagement";
 import CustomerManagement from "./pages/admin/CustomerManagement";
-import PaymentManagement from "./pages/admin/SepayPaymentReview";
+import PaymentManagement from "./pages/admin/PaymentManagement";
 
 import ThanhToan from "./pages/ThanhToan";
 import XacNhanThanhToan from "./pages/XacNhanThanhToan";
@@ -203,3 +203,4 @@ function App() {
 }
 
 export default App;
+
