@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import "./MyBookings.css";
 
@@ -11,23 +11,57 @@ export default function MyBookings() {
   const [error, setError] = useState("");
 
   useEffect(() => {
+    let cancelled = false;
+    let inFlight = false;
+
     const token = sessionStorage.getItem("customer_token");
+
     if (!token) {
       setError("Vui lòng đăng nhập để xem lịch sử đặt vé.");
       setLoading(false);
-      return;
+      return undefined;
     }
 
-    fetch(`${API}/api/user/bookings`, {
-      headers: { Accept: "application/json", Authorization: `Bearer ${token}` }
-    })
-      .then(async response => {
+    const loadBookings = async () => {
+      if (inFlight) return;
+      inFlight = true;
+
+      try {
+        const response = await fetch(`${API}/api/user/bookings`, {
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        });
+
         const result = await response.json();
-        if (!response.ok || !result.success) throw new Error(result.message || "Không tải được lịch sử đặt vé.");
-        setBookings(result.data || []);
-      })
-      .catch(err => setError(err.message))
-      .finally(() => setLoading(false));
+
+        if (!response.ok || !result.success) {
+          throw new Error(
+            result.message || "Không tải được lịch sử đặt vé."
+          );
+        }
+
+        if (!cancelled) {
+          setBookings(result.data || []);
+          setError("");
+        }
+      } catch (err) {
+        if (!cancelled) setError(err.message);
+      } finally {
+        inFlight = false;
+        if (!cancelled) setLoading(false);
+      }
+    };
+
+    loadBookings();
+
+    const timer = window.setInterval(loadBookings, 5000);
+
+    return () => {
+      cancelled = true;
+      window.clearInterval(timer);
+    };
   }, []);
 
   return (
@@ -42,8 +76,32 @@ export default function MyBookings() {
             <div><small>MÃ ĐẶT CHỖ</small><strong>{item.MaDatCho || item.MaDatVe}</strong></div>
             <div><small>NGÀY ĐẶT</small><strong>{item.NgayDat || "—"}</strong></div>
             <div><small>TỔNG TIỀN</small><strong>{Number(item.TongTien || 0).toLocaleString("vi-VN")} {item.TienTe || "VND"}</strong></div>
-            <div><small>TRẠNG THÁI</small><strong>{item.TrangThai || "Đang xử lý"}</strong></div>
-            <button onClick={() => navigate(`/user/payment`, { state: { booking: item } })}>Xem thanh toán</button>
+            <div className="my-booking-status">
+              <small>TRẠNG THÁI THANH TOÁN</small>
+              <strong className={
+                item.TrangThaiThanhToan === "DaThanhToan"
+                  ? "my-booking-paid"
+                  : "my-booking-pending"
+              }>
+                {item.TrangThaiThanhToan === "DaThanhToan"
+                  ? "Đã thanh toán"
+                  : item.TrangThaiThanhToan === "ChoThanhToan" ||
+                    item.TrangThai === "ChoThanhToan"
+                    ? "Chờ thanh toán"
+                    : item.TrangThaiThanhToan || "Chưa có giao dịch"}
+              </strong>
+              <small>
+                Trạng thái đặt vé:{" "}
+                {item.TrangThai === "ChoXacNhan"
+                  ? "Chờ xác nhận vé"
+                  : item.TrangThai || "Đang xử lý"}
+              </small>
+            </div>
+            <button onClick={() => navigate("/user/payment", { state: { booking: item } })}>
+              {item.TrangThaiThanhToan === "DaThanhToan"
+                ? "Xem biên nhận"
+                : "Xem thanh toán"}
+            </button>
           </article>
         ))}
       </section>

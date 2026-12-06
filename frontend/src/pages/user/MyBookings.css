@@ -1,1 +1,21 @@
-﻿.my-bookings{min-height:60vh}.my-bookings-error{margin:16px 0}.my-booking-card button{white-space:nowrap}.my-booking-card strong{overflow-wrap:anywhere}
+.my-bookings{min-height:60vh}.my-bookings-error{margin:16px 0}.my-booking-card button{white-space:nowrap}.my-booking-card strong{overflow-wrap:anywhere}
+
+/* Trạng thái thanh toán */
+.my-booking-status {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.my-booking-status .my-booking-paid {
+  color: #168044;
+}
+
+.my-booking-status .my-booking-pending {
+  color: #946200;
+}
+
+.my-booking-status small {
+  color: #68788f;
+  font-size: 12px;
+}

@@ -153,11 +153,64 @@ const matchesDepartureTime = (flight, departureTime) => {
   }
 };
 
+const readSavedFlightSearch = () => {
+  try {
+    const saved = JSON.parse(
+      sessionStorage.getItem("dvmb_flight_search") || "null"
+    );
+
+    if (!saved?.search || Date.now() - Number(saved.savedAt) > 7200000) {
+      return {};
+    }
+
+    return saved.search;
+  } catch {
+    return {};
+  }
+};
+
+const saveSavedFlightSearch = (search) => {
+  if (!search?.from || !search?.to || !search?.departure) {
+    return;
+  }
+
+  try {
+    sessionStorage.setItem(
+      "dvmb_flight_search",
+      JSON.stringify({
+        savedAt: Date.now(),
+        search,
+      })
+    );
+  } catch {
+    // Không làm gián đoạn tìm kiếm nếu trình duyệt không cho lưu session.
+  }
+};
 function FlightResults() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const search = location.state || {};
+  const routeSearch = location.state || {};
+  const storedSearch = readSavedFlightSearch();
+
+  const search =
+    routeSearch.from && routeSearch.to && routeSearch.departure
+      ? routeSearch
+      : { ...storedSearch, ...routeSearch };
+
+  useEffect(() => {
+    saveSavedFlightSearch(search);
+  }, [
+    search.from,
+    search.to,
+    search.departure,
+    search.returnDate,
+    search.passengers,
+    search.cabinClass,
+    search.departureTime,
+    search.bookingDraft,
+    search.retryNotice,
+  ]);
 
   const cabinClass = search.cabinClass || "economy";
   const departureTime = search.departureTime || "any";

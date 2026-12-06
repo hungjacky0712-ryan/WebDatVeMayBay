@@ -19,6 +19,27 @@ const readJson = async (response) => {
   return data;
 };
 
+const paymentStatusLabel = (status) => ({
+  pending: "Chờ chuyển khoản",
+  detected: "Chờ Admin xác nhận",
+  confirmed: "Đã thanh toán",
+  expired: "Hết hạn",
+  rejected: "Bị từ chối",
+}[status] || status || "Chưa cập nhật");
+
+const matchStatusLabel = (status) => ({
+  matched: "Giao dịch đã khớp",
+  confirmed: "Đã đối soát",
+  unmatched: "Chưa khớp giao dịch",
+}[status] || status || "Chưa có giao dịch");
+
+const bookingStatusLabel = (status) => ({
+  ChoThanhToan: "Chờ thanh toán",
+  ChoXacNhan: "Chờ xác nhận vé",
+  DaXacNhan: "Đã xác nhận vé",
+  DaHuy: "Đã hủy",
+}[status] || status || "—");
+
 export default function SepayPaymentReview() {
   const [items, setItems] = useState([]);
   const [pagination, setPagination] = useState({});
@@ -137,17 +158,24 @@ export default function SepayPaymentReview() {
                 return (
                   <tr key={`${item.payment_request_id}-${item.webhook_event_id || "none"}`}>
                     <td><strong>{item.payment_code}</strong><small>SePay #{item.sepay_transaction_id || "Chưa nhận"}</small></td>
-                    <td>{item.MaDatCho || `#${item.booking_id}`}<small>{item.booking_status || "—"}</small></td>
+                    <td>{item.MaDatCho || `#${item.booking_id}`}<small>{bookingStatusLabel(item.booking_status)}</small></td>
                     <td>{item.customer_name || "—"}<small>{item.customer_email || ""}</small></td>
                     <td>{money(item.expected_amount)}</td>
                     <td>{item.transfer_amount == null ? "Chưa nhận" : money(item.transfer_amount)}</td>
                     <td>{item.gateway || "—"}<small>{item.account_number || ""}</small></td>
-                    <td><span className={`sepay-admin-status ${item.match_status || item.payment_status}`}>{item.match_status || item.payment_status}</span></td>
+                    <td>
+                      <span className={`sepay-admin-status ${item.payment_status}`}>
+                        {paymentStatusLabel(item.payment_status)}
+                      </span>
+                      <small>{matchStatusLabel(item.match_status)}</small>
+                    </td>
                     <td>
                       {canConfirm ? (
                         <button type="button" onClick={() => confirm(item.webhook_event_id)} disabled={busyId === item.webhook_event_id}>
                           {busyId === item.webhook_event_id ? "Đang xác nhận..." : "Xác nhận đã nhận tiền"}
                         </button>
+                      ) : item.payment_status === "confirmed" ? (
+                        <span className="sepay-admin-status confirmed">Đã thanh toán</span>
                       ) : <span className="muted">Chưa đủ điều kiện</span>}
                     </td>
                   </tr>

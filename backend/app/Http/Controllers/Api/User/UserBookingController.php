@@ -1124,7 +1124,21 @@ class UserBookingController extends Controller
     }
 
     // 1. Lấy các đơn đặt vé thuộc tài khoản hiện tại.
+    $latestPayments = DB::table('ThanhToan')
+        ->select('MaDatVe')
+        ->selectRaw('MAX(MaThanhToan) as latest_ma_thanh_toan')
+        ->groupBy('MaDatVe');
+
     $bookings = DB::table('DatVe as dv')
+        ->leftJoinSub($latestPayments, 'latest_tt', function ($join) {
+            $join->on('latest_tt.MaDatVe', '=', 'dv.MaDatVe');
+        })
+        ->leftJoin(
+            'ThanhToan as tt',
+            'tt.MaThanhToan',
+            '=',
+            'latest_tt.latest_ma_thanh_toan'
+        )
         ->where('dv.MaNguoiDung', $user->MaNguoiDung)
         ->select([
             'dv.MaDatVe',
@@ -1140,6 +1154,13 @@ class UserBookingController extends Controller
             'dv.MaOfferDuffel',
             'dv.MaOrderDuffel',
             'dv.DuLieuHanhTrinh',
+
+            'tt.MaThanhToan',
+            'tt.PhuongThuc as PhuongThucThanhToan',
+            'tt.SoTien as SoTienThanhToan',
+            'tt.TrangThai as TrangThaiThanhToan',
+            'tt.MaGiaoDich as MaGiaoDichThanhToan',
+            'tt.NgayThanhToan',
         ])
         ->orderByDesc('dv.NgayDat')
         ->orderByDesc('dv.MaDatVe')

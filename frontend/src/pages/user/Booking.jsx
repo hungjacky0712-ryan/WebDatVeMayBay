@@ -28,12 +28,33 @@ const toDuffelName = (value) =>
       )
   );
 
+const readSavedFlightSearch = () => {
+  try {
+    const saved = JSON.parse(
+      sessionStorage.getItem("dvmb_flight_search") || "null"
+    );
+
+    if (!saved?.search || Date.now() - Number(saved.savedAt) > 7200000) {
+      return {};
+    }
+
+    return saved.search;
+  } catch {
+    return {};
+  }
+};
 export default function Booking() {
   const location = useLocation();
   const navigate = useNavigate();
 
   const flight = location.state?.flight;
-  const search = location.state?.search || {};
+  const routeSearch = location.state?.search || {};
+  const storedSearch = readSavedFlightSearch();
+
+  const search =
+    routeSearch.from && routeSearch.to && routeSearch.departure
+      ? routeSearch
+      : { ...storedSearch, ...routeSearch };
 
   const passengerCount = Math.min(
     9,

@@ -63,6 +63,12 @@ export default function SepayPayment() {
       return;
     }
 
+    if (!create && !payment?.id) {
+      setLoading(false);
+      setRefreshing(false);
+      return;
+    }
+
     try {
       const response = await fetch(
         create ? `${API}/api/user/payments/sepay` : `${API}/api/user/payments/sepay/${payment?.id}`,
@@ -123,14 +129,93 @@ export default function SepayPayment() {
     <main className="sepay-customer-page">
       <header className="sepay-customer-heading">
         <span>DVMB AIR / THANH TOÁN</span>
-        <h1>Thanh toán chuyển khoản SePay</h1>
-        <p>Quét mã QR hoặc dùng thông tin chuyển khoản bên dưới.</p>
+        <h1>{payment?.status === "confirmed" ? "Biên nhận thanh toán" : "Thanh toán chuyển khoản SePay"}</h1>
+        <p>{payment?.status === "confirmed" ? "Giao dịch đã được DVMB Air xác nhận." : "Quét mã QR hoặc dùng thông tin chuyển khoản bên dưới."}</p>
       </header>
 
       {loading && <section className="sepay-card">Đang tạo thông tin thanh toán...</section>}
       {error && <section className="sepay-alert sepay-alert-error" role="alert">{error}</section>}
 
-      {!loading && payment && (
+      {!loading && payment && payment.status === "confirmed" && (
+        <section className="sepay-card sepay-receipt-card">
+          <div className="sepay-receipt-heading">
+            <span className="sepay-receipt-check">✓</span>
+            <div>
+              <h2>Biên nhận thanh toán</h2>
+              <strong>ĐÃ THANH TOÁN</strong>
+            </div>
+          </div>
+
+          <p className="sepay-receipt-description">
+            DVMB Air đã xác nhận khoản tiền chuyển vào tài khoản.
+            Thông tin dưới đây được lấy từ bản ghi thanh toán và giao dịch SePay.
+          </p>
+
+          <dl className="sepay-receipt-details">
+            <dt>Mã đơn đặt vé</dt>
+            <dd>#{payment.booking_id}</dd>
+
+            <dt>Mã thanh toán</dt>
+            <dd>{payment.payment_code || "—"}</dd>
+
+            <dt>Số tiền đã thanh toán</dt>
+            <dd>
+              {money(
+                payment.payment_record?.SoTien ??
+                payment.latest_event?.transfer_amount ??
+                payment.expected_amount
+              )}
+            </dd>
+
+            <dt>Phương thức</dt>
+            <dd>{payment.payment_record?.PhuongThuc || "SePay QR"}</dd>
+
+            <dt>Mã giao dịch</dt>
+            <dd>
+              {payment.payment_record?.MaGiaoDich ||
+                payment.latest_event?.sepay_transaction_id ||
+                "—"}
+            </dd>
+
+            <dt>Thời gian xác nhận</dt>
+            <dd>
+              {dateTime(
+                payment.payment_record?.NgayThanhToan ||
+                payment.confirmed_at ||
+                payment.latest_event?.transaction_date
+              )}
+            </dd>
+
+            <dt>Trạng thái thanh toán</dt>
+            <dd className="sepay-receipt-paid">Đã thanh toán</dd>
+
+            <dt>Trạng thái đặt vé</dt>
+            <dd>Chờ xác nhận / xử lý vé</dd>
+          </dl>
+
+          <div className="sepay-alert sepay-alert-success">
+            Biên nhận này xác nhận DVMB Air đã ghi nhận khoản tiền.
+            Đây chưa phải vé điện tử hoặc xác nhận vé đã được phát hành.
+          </div>
+
+          <div className="sepay-actions">
+            <button
+              type="button"
+              onClick={() => navigate("/user/bookings")}
+            >
+              Quay lại lịch sử đặt vé
+            </button>
+            <button
+              type="button"
+              className="sepay-secondary"
+              onClick={() => navigate("/user/dashboard")}
+            >
+              Về tài khoản
+            </button>
+          </div>
+        </section>
+      )}
+      {!loading && payment && payment.status !== "confirmed" && (
         <section className="sepay-layout">
           <div className="sepay-card sepay-qr-card">
             <div className="sepay-amount-label">Số tiền cần chuyển</div>

@@ -211,6 +211,30 @@ class SepayPaymentController extends Controller
 
     private function present(object $payment): array
     {
+        $paymentRecord = DB::table('ThanhToan')
+            ->where('MaThanhToan', $payment->payment_id)
+            ->first([
+                'MaThanhToan',
+                'MaDatVe',
+                'PhuongThuc',
+                'SoTien',
+                'TrangThai',
+                'MaGiaoDich',
+                'NgayThanhToan',
+            ]);
+
+        $latestEvent = DB::table('sepay_webhook_events')
+            ->where('payment_request_id', $payment->id)
+            ->orderByDesc('id')
+            ->first([
+                'sepay_transaction_id',
+                'transaction_date',
+                'reference_code',
+                'transfer_amount',
+                'transfer_type',
+                'match_status',
+            ]);
+
         return [
             'id' => $payment->id,
             'booking_id' => $payment->booking_id,
@@ -222,6 +246,9 @@ class SepayPaymentController extends Controller
             'qr_url' => $payment->qr_url,
             'status' => $payment->status,
             'expires_at' => $payment->expires_at,
+            'confirmed_at' => $payment->confirmed_at ?? null,
+            'payment_record' => $paymentRecord,
+            'latest_event' => $latestEvent,
         ];
     }
 }
