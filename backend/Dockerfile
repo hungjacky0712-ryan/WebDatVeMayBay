@@ -1,4 +1,4 @@
-﻿
+
 FROM dunglas/frankenphp:1-php8.4-trixie AS base
 
 WORKDIR /app
@@ -73,4 +73,4 @@ COPY Caddyfile /etc/caddy/Caddyfile
 
 ENV PORT=80
 
-CMD ["frankenphp", "run", "--config", "/etc/caddy/Caddyfile"]
+CMD ["/bin/sh", "-c", "php artisan migrate --force --path=database/migrations/2026_12_05_000001_create_sepay_payment_tables.php && exec frankenphp run --config /etc/caddy/Caddyfile"]
