@@ -1,4 +1,4 @@
-﻿.user-booking {
+.user-booking {
   --booking-primary: #087ee5;
   --booking-primary-dark: #123b70;
   --booking-text: #172b4d;
@@ -515,5 +515,72 @@
 
   .booking-secondary-button {
     width: 100%;
+  }
+}
+
+/* Xác nhận tên chuyển đổi Duffel */
+.booking-name-confirmation {
+  border-color: #c9def5;
+}
+
+.booking-name-preview-list {
+  display: grid;
+  gap: 12px;
+}
+
+.booking-name-preview {
+  padding: 15px;
+  border: 1px solid #dce5f0;
+  border-radius: 10px;
+  background: #f8fbff;
+}
+
+.booking-name-preview > strong {
+  display: block;
+  margin-bottom: 12px;
+  color: #123b70;
+  font-size: 14px;
+}
+
+.booking-name-preview-row {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 9px;
+}
+
+.booking-name-preview-row span {
+  color: #68788f;
+  font-size: 12px;
+}
+
+.booking-name-preview-row b {
+  color: #172b4d;
+  font-size: 14px;
+  overflow-wrap: anywhere;
+}
+
+.booking-name-confirmation-check {
+  display: flex;
+  align-items: flex-start;
+  gap: 11px;
+  margin-top: 20px;
+  color: #263c59;
+  font-size: 13px;
+  line-height: 1.6;
+  cursor: pointer;
+}
+
+.booking-name-confirmation-check input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  margin-top: 2px;
+  accent-color: #087ee5;
+}
+
+@media (max-width: 560px) {
+  .booking-name-preview-row b {
+    font-size: 13px;
   }
 }

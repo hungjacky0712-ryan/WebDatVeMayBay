@@ -78,7 +78,8 @@ class UserBookingController extends Controller
                 ($codePoint >= 0x00C0 && $codePoint <= 0x00D6) ||
                 ($codePoint >= 0x00D8 && $codePoint <= 0x00F6) ||
                 ($codePoint >= 0x00F8 && $codePoint <= 0x00FF) ||
-                ($codePoint >= 0x0100 && $codePoint <= 0x017F);
+                ($codePoint >= 0x0100 && $codePoint <= 0x017F) ||
+                ($codePoint >= 0x1E00 && $codePoint <= 0x1EFF);
 
             if (!$isAllowedLetter) {
                 return false;
@@ -86,6 +87,23 @@ class UserBookingController extends Controller
         }
 
         return true;
+    }
+
+    /**
+     * Kiểm tra tên gốc của hành khách, hỗ trợ Unicode tiếng Việt.
+     */
+    private function isValidPassengerName(string $name): bool
+    {
+        $name = $this->normalizeName($name);
+
+        if ($name === '' || mb_strlen($name, 'UTF-8') > 20) {
+            return false;
+        }
+
+        return preg_match(
+            "/^[\p{L}\p{M}]+(?:[ '\\-][\p{L}\p{M}]+)*$/u",
+            $name
+        ) === 1;
     }
 
     /**
@@ -222,6 +240,8 @@ class UserBookingController extends Controller
 
             'passenger_count' => 'sometimes|integer|min:1|max:9',
 
+            'confirm_duffel_names' => 'required|accepted',
+
             'passengers.*.FamilyName' => 'required|string|max:20',
 
             'passengers.*.GivenName' => 'required|string|max:20',
@@ -326,10 +346,10 @@ class UserBookingController extends Controller
         // 5. Kiểm tra định dạng họ và tên từng hành khách.
         foreach ($passengers as $index => $passenger) {
             if (
-                !$this->isValidDuffelName(
+                !$this->isValidPassengerName(
                     $passenger['FamilyName']
                 ) ||
-                !$this->isValidDuffelName(
+                !$this->isValidPassengerName(
                     $passenger['GivenName']
                 )
             ) {
@@ -676,8 +696,12 @@ class UserBookingController extends Controller
             $duffelPassengers = [];
 
             foreach ($passengers as $index => $passenger) {
-                $familyName = $passenger['FamilyName'];
-                $givenName = $passenger['GivenName'];
+                $familyName = $this->normalizeName(
+                    \Illuminate\Support\Str::ascii($passenger['FamilyName'], 'vi')
+                );
+                $givenName = $this->normalizeName(
+                    \Illuminate\Support\Str::ascii($passenger['GivenName'], 'vi')
+                );
 
                 if (
                     !$this->isValidDuffelName($familyName) ||

@@ -285,3 +285,25 @@
   width: 100%;
   max-width: 180px;
 }
+
+/* Form hành khách trên trang kết quả */
+.results-passenger-form {
+  --booking-primary: #087ee5;
+  --booking-primary-dark: #123b70;
+  --booking-text: #172b4d;
+  --booking-muted: #68788f;
+  --booking-border: #dce5f0;
+
+  width: 100%;
+  margin: 28px 0;
+}
+
+.results-passenger-form .booking-section {
+  width: 100%;
+}
+
+.results-passenger-help {
+  color: #68788f;
+  font-size: 13px;
+  margin: 0 0 24px;
+}

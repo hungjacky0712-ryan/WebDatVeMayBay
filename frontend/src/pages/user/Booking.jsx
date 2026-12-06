@@ -1,4 +1,4 @@
-﻿import { useState } from "react";
+import { useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import "./Booking.css";
 
@@ -18,31 +18,57 @@ const createPassenger = () => ({
 const normalizeName = (value) =>
   value.trim().replace(/\s+/g, " ");
 
+const toDuffelName = (value) =>
+  normalizeName(
+    String(value || "")
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .replace(/[Đđ]/g, (letter) =>
+        letter === "Đ" ? "D" : "d"
+      )
+  );
+
 export default function Booking() {
   const location = useLocation();
   const navigate = useNavigate();
 
   const flight = location.state?.flight;
+  const search = location.state?.search || {};
 
   const passengerCount = Math.min(
     9,
     Math.max(1, Number(flight?.passengerCount) || 1)
   );
 
-  const [passengers, setPassengers] = useState(() =>
-    Array.from({ length: passengerCount }, createPassenger)
-  );
+  const [passengers, setPassengers] = useState(() => {
+    const draftPassengers = location.state?.bookingDraft?.passengers;
 
-  const [contact, setContact] = useState({
-    EmailLienHe: "",
-    SDTLienHe: "",
+    if (
+      Array.isArray(draftPassengers) &&
+      draftPassengers.length === passengerCount
+    ) {
+      return draftPassengers;
+    }
+
+    return Array.from({ length: passengerCount }, createPassenger);
+  });
+
+  const [contact, setContact] = useState(() => {
+    const draftContact = location.state?.bookingDraft?.contact || {};
+
+    return {
+      EmailLienHe: draftContact.EmailLienHe || "",
+      SDTLienHe: draftContact.SDTLienHe || "",
+    };
   });
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [confirmedDuffelNames, setConfirmedDuffelNames] = useState(false);
 
   function updatePassenger(index, e) {
     const { name, value } = e.target;
+    setConfirmedDuffelNames(false);
 
     setPassengers((previous) =>
       previous.map((passenger, currentIndex) =>
@@ -165,6 +191,13 @@ export default function Booking() {
       return;
     }
 
+    if (!confirmedDuffelNames) {
+      setError(
+        "Vui lòng kiểm tra bản tên không dấu và xác nhận trước khi đặt vé."
+      );
+      return;
+    }
+
     setLoading(true);
 
     try {
@@ -181,6 +214,8 @@ export default function Booking() {
           passengers: normalizedPassengers,
 
           passenger_count: passengerCount,
+
+          confirm_duffel_names: true,
 
           contact: {
             EmailLienHe: email,
@@ -213,8 +248,22 @@ export default function Booking() {
         result.error_code === "OFFER_NO_LONGER_AVAILABLE" ||
         result.retry_search === true
       ) {
-        setError( result.message ||
-    "Offer không còn khả dụng. Vui lòng tìm kiếm chuyến bay mới.");
+        navigate("/flights", {
+          replace: true,
+          state: {
+            ...search,
+            bookingDraft: {
+              passengers: normalizedPassengers,
+              contact: {
+                EmailLienHe: email,
+                SDTLienHe: phone,
+              },
+            },
+            retryNotice:
+              result.message ||
+              "Chuyến bay không còn khả dụng. Vui lòng chọn chuyến mới.",
+          },
+        });
         return;
       }
 
@@ -521,6 +570,64 @@ export default function Booking() {
                 ))}
               </section>
 
+              <section className="booking-section booking-name-confirmation">
+                <div className="booking-section-heading">
+                  <div>
+                    <h2>Xác nhận tên gửi hãng hàng không</h2>
+                  </div>
+                </div>
+
+                <p className="booking-description">
+                  Tên gửi hãng được chuyển sang chữ không dấu.
+                  Vui lòng đối chiếu với giấy tờ đi lại trước khi xác nhận.
+                </p>
+
+                <div className="booking-name-preview-list">
+                  {passengers.map((passenger, index) => {
+                    const originalName = [
+                      normalizeName(passenger.FamilyName || ""),
+                      normalizeName(passenger.GivenName || ""),
+                    ].filter(Boolean).join(" ");
+
+                    const convertedName = [
+                      toDuffelName(passenger.FamilyName),
+                      toDuffelName(passenger.GivenName),
+                    ].filter(Boolean).join(" ");
+
+                    return (
+                      <div className="booking-name-preview" key={index}>
+                        <strong>Hành khách {index + 1}</strong>
+
+                        <div className="booking-name-preview-row">
+                          <span>Tên gốc tiếng Việt</span>
+                          <b>{originalName || "Chưa nhập"}</b>
+                        </div>
+
+                        <div className="booking-name-preview-row">
+                          <span>Tên dự kiến gửi Duffel</span>
+                          <b>{convertedName || "Chưa nhập"}</b>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <label className="booking-name-confirmation-check">
+                  <input
+                    type="checkbox"
+                    checked={confirmedDuffelNames}
+                    onChange={(e) =>
+                      setConfirmedDuffelNames(e.target.checked)
+                    }
+                  />
+
+                  <span>
+                    Tôi đã kiểm tra tên không dấu ở trên và xác nhận
+                    cách chuyển đổi phù hợp với giấy tờ đi lại của
+                    từng hành khách.
+                  </span>
+                </label>
+              </section>
               <section className="booking-section booking-contact">
                 <div className="booking-section-heading">
                   <div>
