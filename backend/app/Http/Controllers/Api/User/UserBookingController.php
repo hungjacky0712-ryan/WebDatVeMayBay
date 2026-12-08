@@ -1126,7 +1126,7 @@ class UserBookingController extends Controller
     // 1. Lấy các đơn đặt vé thuộc tài khoản hiện tại.
     $latestPayments = DB::table('ThanhToan')
         ->select('MaDatVe')
-        ->selectRaw('MAX(MaThanhToan) as latest_ma_thanh_toan')
+        ->selectRaw('MAX(' . DB::connection()->getQueryGrammar()->wrap('MaThanhToan') . ') as latest_ma_thanh_toan')
         ->groupBy('MaDatVe');
 
     $bookings = DB::table('DatVe as dv')
