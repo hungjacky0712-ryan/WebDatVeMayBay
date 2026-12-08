@@ -3,6 +3,7 @@
 namespace App\Http\Controllers\Api\Admin;
 
 use App\Http\Controllers\Controller;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
@@ -220,7 +221,6 @@ class SepayPaymentAdminController extends Controller
         }
     }
 
-
     /**
      * Danh sách yêu cầu hoàn tiền.
      */
@@ -337,26 +337,45 @@ class SepayPaymentAdminController extends Controller
 
         try {
             DB::transaction(function () use ($request, $id, $validated) {
+                // Đọc booking_id trước, sau đó khóa theo thứ tự booking -> refund -> payment.
+                $initialRefund = DB::table('booking_refund_requests')
+                    ->where('id', $id)
+                    ->first();
+
+                if (!$initialRefund) {
+                    throw new RuntimeException('Không tìm thấy yêu cầu hoàn tiền.');
+                }
+
+                $booking = DB::table('DatVe')
+                    ->where('MaDatVe', $initialRefund->booking_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (!$booking) {
+                    throw new RuntimeException('Không tìm thấy đơn đặt vé liên quan.');
+                }
+
                 $refund = DB::table('booking_refund_requests')
                     ->where('id', $id)
                     ->lockForUpdate()
                     ->first();
 
-                if (!$refund) {
-                    throw new RuntimeException(
-                        'Không tìm thấy yêu cầu hoàn tiền.'
-                    );
+                if (!$refund || (int) $refund->booking_id !== (int) $booking->MaDatVe) {
+                    throw new RuntimeException('Yêu cầu hoàn tiền không còn hợp lệ.');
                 }
 
                 if ($refund->status !== 'pending_review') {
-                    throw new RuntimeException(
-                        'Chỉ có thể duyệt yêu cầu đang chờ xử lý.'
-                    );
+                    throw new RuntimeException('Chỉ có thể duyệt yêu cầu đang chờ xử lý.');
+                }
+
+                if ((int) $booking->MaNguoiDung !== (int) $refund->customer_id) {
+                    throw new RuntimeException('Khách hàng của yêu cầu không khớp với chủ đơn đặt vé.');
                 }
 
                 $payment = DB::table('ThanhToan')
                     ->where('MaThanhToan', $refund->payment_id)
                     ->where('MaDatVe', $refund->booking_id)
+                    ->lockForUpdate()
                     ->first();
 
                 if (
@@ -365,7 +384,20 @@ class SepayPaymentAdminController extends Controller
                     abs((float) $payment->SoTien - (float) $refund->amount) > 0.009
                 ) {
                     throw new RuntimeException(
-                        'Không thể duyệt vì thông tin thanh toán gốc không còn hợp lệ.'
+                        'Không thể duyệt vì thông tin thanh toán gốc không còn hợp lệ hoặc đã được hoàn tiền.'
+                    );
+                }
+
+                // Khóa booking tuần tự hóa các lần duyệt khác nhau của cùng đơn.
+                $otherProcessedRefund = DB::table('booking_refund_requests')
+                    ->where('booking_id', $refund->booking_id)
+                    ->where('id', '<>', $id)
+                    ->whereIn('status', ['approved', 'refunded'])
+                    ->exists();
+
+                if ($otherProcessedRefund) {
+                    throw new RuntimeException(
+                        'Đơn này đã có một yêu cầu hoàn tiền khác được duyệt hoặc hoàn tất.'
                     );
                 }
 
@@ -421,15 +453,11 @@ class SepayPaymentAdminController extends Controller
                     ->first();
 
                 if (!$refund) {
-                    throw new RuntimeException(
-                        'Không tìm thấy yêu cầu hoàn tiền.'
-                    );
+                    throw new RuntimeException('Không tìm thấy yêu cầu hoàn tiền.');
                 }
 
                 if ($refund->status !== 'pending_review') {
-                    throw new RuntimeException(
-                        'Chỉ có thể từ chối yêu cầu đang chờ xử lý.'
-                    );
+                    throw new RuntimeException('Chỉ có thể từ chối yêu cầu đang chờ xử lý.');
                 }
 
                 $admin = $request->user();
@@ -467,6 +495,7 @@ class SepayPaymentAdminController extends Controller
 
     /**
      * Xác nhận đã chuyển tiền hoàn thực tế.
+     * Chỉ cập nhật sau khi Admin đã thực hiện chuyển tiền bên ngoài hệ thống.
      */
     public function markRefunded(Request $request, int $id)
     {
@@ -477,15 +506,31 @@ class SepayPaymentAdminController extends Controller
 
         try {
             DB::transaction(function () use ($request, $id, $validated) {
+                // Đọc booking_id trước, sau đó khóa theo thứ tự booking -> refund -> payment.
+                $initialRefund = DB::table('booking_refund_requests')
+                    ->where('id', $id)
+                    ->first();
+
+                if (!$initialRefund) {
+                    throw new RuntimeException('Không tìm thấy yêu cầu hoàn tiền.');
+                }
+
+                $booking = DB::table('DatVe')
+                    ->where('MaDatVe', $initialRefund->booking_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (!$booking) {
+                    throw new RuntimeException('Không tìm thấy đơn đặt vé liên quan.');
+                }
+
                 $refund = DB::table('booking_refund_requests')
                     ->where('id', $id)
                     ->lockForUpdate()
                     ->first();
 
-                if (!$refund) {
-                    throw new RuntimeException(
-                        'Không tìm thấy yêu cầu hoàn tiền.'
-                    );
+                if (!$refund || (int) $refund->booking_id !== (int) $booking->MaDatVe) {
+                    throw new RuntimeException('Yêu cầu hoàn tiền không còn hợp lệ.');
                 }
 
                 if ($refund->status !== 'approved') {
@@ -494,9 +539,42 @@ class SepayPaymentAdminController extends Controller
                     );
                 }
 
-                $transactionId = trim(
-                    $validated['refund_transaction_id']
-                );
+                if ((int) $booking->MaNguoiDung !== (int) $refund->customer_id) {
+                    throw new RuntimeException('Khách hàng của yêu cầu không khớp với chủ đơn đặt vé.');
+                }
+
+                $payment = DB::table('ThanhToan')
+                    ->where('MaThanhToan', $refund->payment_id)
+                    ->where('MaDatVe', $refund->booking_id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (
+                    !$payment ||
+                    $payment->TrangThai !== 'DaThanhToan' ||
+                    abs((float) $payment->SoTien - (float) $refund->amount) > 0.009
+                ) {
+                    throw new RuntimeException(
+                        'Không thể xác nhận hoàn tiền vì thanh toán gốc không còn hợp lệ hoặc đã được hoàn tiền.'
+                    );
+                }
+
+                $transactionId = trim((string) $validated['refund_transaction_id']);
+                if ($transactionId === '') {
+                    throw new RuntimeException('Mã giao dịch hoàn tiền không được để trống.');
+                }
+
+                $otherProcessedRefund = DB::table('booking_refund_requests')
+                    ->where('booking_id', $refund->booking_id)
+                    ->where('id', '<>', $id)
+                    ->whereIn('status', ['approved', 'refunded'])
+                    ->exists();
+
+                if ($otherProcessedRefund) {
+                    throw new RuntimeException(
+                        'Đơn này đã có một yêu cầu hoàn tiền khác được duyệt hoặc hoàn tất.'
+                    );
+                }
 
                 $duplicate = DB::table('booking_refund_requests')
                     ->where('refund_transaction_id', $transactionId)
@@ -504,32 +582,62 @@ class SepayPaymentAdminController extends Controller
                     ->exists();
 
                 if ($duplicate) {
-                    throw new RuntimeException(
-                        'Mã giao dịch hoàn tiền đã được sử dụng.'
-                    );
+                    throw new RuntimeException('Mã giao dịch hoàn tiền đã được sử dụng.');
                 }
 
                 $admin = $request->user();
                 $adminId = $admin->MaNguoiDung ?? $admin->getAuthIdentifier();
+
+                // Giữ ghi chú lúc duyệt; nếu có ghi chú hoàn tiền mới thì nối thêm.
+                $refundNote = trim((string) ($validated['admin_note'] ?? ''));
+                $adminNote = trim((string) ($refund->admin_note ?? ''));
+                if ($refundNote !== '') {
+                    $adminNote = $adminNote === ''
+                        ? $refundNote
+                        : $adminNote . "\n[Hoàn tiền] " . $refundNote;
+                }
+
+                // Cả hai thay đổi nằm trong một transaction để không bị lệch trạng thái.
+                DB::table('ThanhToan')
+                    ->where('MaThanhToan', $payment->MaThanhToan)
+                    ->update([
+                        'TrangThai' => 'DaHoanTien',
+                    ]);
 
                 DB::table('booking_refund_requests')
                     ->where('id', $id)
                     ->update([
                         'status' => 'refunded',
                         'refund_transaction_id' => $transactionId,
-                        'admin_note' => trim(
-                            (string) ($validated['admin_note'] ?? '')
-                        ) ?: null,
-                        'processed_by' => $adminId,
+                        'refunded_by' => $adminId,
+                        'admin_note' => $adminNote !== '' ? $adminNote : null,
                         'refunded_at' => now(),
                         'updated_at' => now(),
+                        // Giữ processed_by/processed_at để bảo toàn người và thời điểm duyệt.
                     ]);
             });
 
             return response()->json([
                 'success' => true,
-                'message' => 'Đã ghi nhận giao dịch hoàn tiền.',
+                'message' => 'Đã ghi nhận giao dịch hoàn tiền và cập nhật trạng thái thanh toán.',
             ]);
+        } catch (QueryException $e) {
+            $sqlState = (string) ($e->errorInfo[0] ?? $e->getCode());
+            $nativeCode = (int) ($e->errorInfo[1] ?? 0);
+
+            if ($sqlState === '23505' || in_array($nativeCode, [2601, 2627], true)) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Mã giao dịch hoàn tiền đã được sử dụng.',
+                ], 422);
+            }
+
+            report($e);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Không thể cập nhật trạng thái hoàn tiền.',
+            ], 500);
         } catch (RuntimeException $e) {
             return response()->json([
                 'success' => false,
@@ -544,4 +652,5 @@ class SepayPaymentAdminController extends Controller
             ], 500);
         }
     }
+
 }

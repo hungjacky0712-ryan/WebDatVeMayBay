@@ -27,11 +27,15 @@ class UserBookingActionController extends Controller
             ->first();
     }
 
+    /**
+     * Coi cả khoản đã hoàn tiền là khoản thanh toán đã được xử lý.
+     * Điều này ngăn luồng hủy đơn chưa thanh toán chạy trên đơn đã hoàn tiền.
+     */
     private function isPaid(int $bookingId): bool
     {
         return DB::table('ThanhToan')
             ->where('MaDatVe', $bookingId)
-            ->where('TrangThai', 'DaThanhToan')
+            ->whereIn('TrangThai', ['DaThanhToan', 'DaHoanTien'])
             ->exists();
     }
 
@@ -579,6 +583,7 @@ class UserBookingActionController extends Controller
             $user,
             $request
         ) {
+            // Khóa đơn để tuần tự hóa các yêu cầu hoàn tiền cùng một đơn.
             $lockedBooking = DB::table('DatVe')
                 ->where('MaDatVe', $bookingId)
                 ->where('MaNguoiDung', $user->MaNguoiDung)
@@ -587,6 +592,24 @@ class UserBookingActionController extends Controller
 
             if (!$lockedBooking) {
                 return ['error' => 'Không tìm thấy đơn đặt vé.', 'status' => 404];
+            }
+
+            // Không cho phép gửi yêu cầu mới nếu đơn đã có yêu cầu hoàn tất.
+            $alreadyRefunded = DB::table('booking_refund_requests')
+                ->where('booking_id', $bookingId)
+                ->where('status', 'refunded')
+                ->exists();
+
+            $paymentAlreadyRefunded = DB::table('ThanhToan')
+                ->where('MaDatVe', $bookingId)
+                ->where('TrangThai', 'DaHoanTien')
+                ->exists();
+
+            if ($alreadyRefunded || $paymentAlreadyRefunded) {
+                return [
+                    'error' => 'Đơn đặt vé này đã được hoàn tiền. Không thể gửi thêm yêu cầu hoàn tiền.',
+                    'status' => 409,
+                ];
             }
 
             $payment = DB::table('ThanhToan')
