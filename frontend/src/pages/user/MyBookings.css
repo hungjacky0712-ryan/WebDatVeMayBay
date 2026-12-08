@@ -19,3 +19,70 @@
   color: #68788f;
   font-size: 12px;
 }
+
+.my-booking-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  margin-top: 16px;
+}
+
+.my-booking-actions > button,
+.my-booking-quote button {
+  min-height: 38px;
+  padding: 8px 14px;
+  border: 1px solid #1769aa;
+  border-radius: 7px;
+  color: #fff;
+  background: #1769aa;
+  cursor: pointer;
+  font-weight: 600;
+}
+
+.my-booking-actions button:disabled,
+.my-booking-quote button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+.my-booking-quote {
+  flex-basis: 100%;
+  padding: 14px;
+  border: 1px solid #d6e4f2;
+  border-radius: 9px;
+  background: #f5f9ff;
+  color: #263b53;
+}
+
+.my-booking-quote p {
+  margin: 8px 0;
+  font-size: 14px;
+}
+
+.my-booking-action-note {
+  display: block;
+  margin-top: 6px;
+  color: #64748b;
+  font-size: 12px;
+}
+
+.my-bookings-notice {
+  padding: 12px 14px;
+  border: 1px solid #b7dfc4;
+  border-radius: 8px;
+  color: #176b37;
+  background: #effaf2;
+}
+
+@media (max-width: 640px) {
+  .my-booking-actions {
+    flex-direction: column;
+    align-items: stretch;
+  }
+
+  .my-booking-actions > button,
+  .my-booking-quote button {
+    width: 100%;
+  }
+}

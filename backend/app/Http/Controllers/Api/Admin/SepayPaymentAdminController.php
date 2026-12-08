@@ -219,4 +219,329 @@ class SepayPaymentAdminController extends Controller
             ], 500);
         }
     }
+
+
+    /**
+     * Danh sách yêu cầu hoàn tiền.
+     */
+    public function refundIndex(Request $request)
+    {
+        $query = DB::table('booking_refund_requests as rr')
+            ->join('DatVe as dv', 'rr.booking_id', '=', 'dv.MaDatVe')
+            ->join('NguoiDung as nd', 'rr.customer_id', '=', 'nd.MaNguoiDung')
+            ->leftJoin('ThanhToan as tt', 'rr.payment_id', '=', 'tt.MaThanhToan')
+            ->select([
+                'rr.id',
+                'rr.booking_id',
+                'rr.payment_id',
+                'rr.customer_id',
+                'rr.amount',
+                'rr.currency',
+                'rr.status',
+                'rr.reason',
+                'rr.admin_note',
+                'rr.refund_transaction_id',
+                'rr.requested_at',
+                'rr.processed_at',
+                'rr.refunded_at',
+                'rr.created_at',
+                'dv.MaDatCho',
+                'dv.TrangThai as booking_status',
+                'nd.HoTen as customer_name',
+                'nd.Email as customer_email',
+                'tt.PhuongThuc',
+                'tt.MaGiaoDich',
+            ]);
+
+        if ($request->filled('status')) {
+            $query->where(
+                'rr.status',
+                $request->input('status')
+            );
+        }
+
+        if ($request->filled('search')) {
+            $keyword = '%' . trim($request->input('search')) . '%';
+
+            $query->where(function ($q) use ($keyword) {
+                $q->where('dv.MaDatCho', 'like', $keyword)
+                    ->orWhere('nd.HoTen', 'like', $keyword)
+                    ->orWhere('nd.Email', 'like', $keyword)
+                    ->orWhere('rr.reason', 'like', $keyword);
+            });
+        }
+
+        $requests = $query
+            ->orderByDesc('rr.id')
+            ->paginate(20);
+
+        return response()->json([
+            'success' => true,
+            'data' => $requests->items(),
+            'pagination' => [
+                'current_page' => $requests->currentPage(),
+                'last_page' => $requests->lastPage(),
+                'per_page' => $requests->perPage(),
+                'total' => $requests->total(),
+            ],
+        ]);
+    }
+
+    /**
+     * Chi tiết yêu cầu hoàn tiền.
+     */
+    public function refundShow(int $id)
+    {
+        $item = DB::table('booking_refund_requests as rr')
+            ->join('DatVe as dv', 'rr.booking_id', '=', 'dv.MaDatVe')
+            ->join('NguoiDung as nd', 'rr.customer_id', '=', 'nd.MaNguoiDung')
+            ->leftJoin('ThanhToan as tt', 'rr.payment_id', '=', 'tt.MaThanhToan')
+            ->where('rr.id', $id)
+            ->select([
+                'rr.*',
+                'dv.MaDatCho',
+                'dv.TrangThai as booking_status',
+                'dv.TongTien as booking_amount',
+                'nd.HoTen as customer_name',
+                'nd.Email as customer_email',
+                'tt.PhuongThuc',
+                'tt.SoTien as payment_amount',
+                'tt.TrangThai as payment_status',
+                'tt.MaGiaoDich as payment_transaction_id',
+                'tt.NgayThanhToan',
+            ])
+            ->first();
+
+        if (!$item) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Không tìm thấy yêu cầu hoàn tiền.',
+            ], 404);
+        }
+
+        return response()->json([
+            'success' => true,
+            'data' => $item,
+        ]);
+    }
+
+    /**
+     * Duyệt yêu cầu hoàn tiền.
+     * Duyệt không có nghĩa là tiền đã được chuyển.
+     */
+    public function approveRefund(Request $request, int $id)
+    {
+        $validated = $request->validate([
+            'admin_note' => 'nullable|string|max:1000',
+        ]);
+
+        try {
+            DB::transaction(function () use ($request, $id, $validated) {
+                $refund = DB::table('booking_refund_requests')
+                    ->where('id', $id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (!$refund) {
+                    throw new RuntimeException(
+                        'Không tìm thấy yêu cầu hoàn tiền.'
+                    );
+                }
+
+                if ($refund->status !== 'pending_review') {
+                    throw new RuntimeException(
+                        'Chỉ có thể duyệt yêu cầu đang chờ xử lý.'
+                    );
+                }
+
+                $payment = DB::table('ThanhToan')
+                    ->where('MaThanhToan', $refund->payment_id)
+                    ->where('MaDatVe', $refund->booking_id)
+                    ->first();
+
+                if (
+                    !$payment ||
+                    $payment->TrangThai !== 'DaThanhToan' ||
+                    abs((float) $payment->SoTien - (float) $refund->amount) > 0.009
+                ) {
+                    throw new RuntimeException(
+                        'Không thể duyệt vì thông tin thanh toán gốc không còn hợp lệ.'
+                    );
+                }
+
+                $admin = $request->user();
+                $adminId = $admin->MaNguoiDung ?? $admin->getAuthIdentifier();
+
+                DB::table('booking_refund_requests')
+                    ->where('id', $id)
+                    ->update([
+                        'status' => 'approved',
+                        'admin_note' => trim(
+                            (string) ($validated['admin_note'] ?? '')
+                        ) ?: null,
+                        'processed_by' => $adminId,
+                        'processed_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+            });
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Đã duyệt yêu cầu. Cần thực hiện chuyển tiền hoàn riêng.',
+            ]);
+        } catch (RuntimeException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        } catch (Throwable $e) {
+            report($e);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Không thể duyệt yêu cầu hoàn tiền.',
+            ], 500);
+        }
+    }
+
+    /**
+     * Từ chối yêu cầu hoàn tiền.
+     */
+    public function rejectRefund(Request $request, int $id)
+    {
+        $validated = $request->validate([
+            'admin_note' => 'required|string|min:3|max:1000',
+        ]);
+
+        try {
+            DB::transaction(function () use ($request, $id, $validated) {
+                $refund = DB::table('booking_refund_requests')
+                    ->where('id', $id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (!$refund) {
+                    throw new RuntimeException(
+                        'Không tìm thấy yêu cầu hoàn tiền.'
+                    );
+                }
+
+                if ($refund->status !== 'pending_review') {
+                    throw new RuntimeException(
+                        'Chỉ có thể từ chối yêu cầu đang chờ xử lý.'
+                    );
+                }
+
+                $admin = $request->user();
+                $adminId = $admin->MaNguoiDung ?? $admin->getAuthIdentifier();
+
+                DB::table('booking_refund_requests')
+                    ->where('id', $id)
+                    ->update([
+                        'status' => 'rejected',
+                        'admin_note' => trim($validated['admin_note']),
+                        'processed_by' => $adminId,
+                        'processed_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+            });
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Đã từ chối yêu cầu hoàn tiền.',
+            ]);
+        } catch (RuntimeException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        } catch (Throwable $e) {
+            report($e);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Không thể từ chối yêu cầu hoàn tiền.',
+            ], 500);
+        }
+    }
+
+    /**
+     * Xác nhận đã chuyển tiền hoàn thực tế.
+     */
+    public function markRefunded(Request $request, int $id)
+    {
+        $validated = $request->validate([
+            'refund_transaction_id' => 'required|string|max:100',
+            'admin_note' => 'nullable|string|max:1000',
+        ]);
+
+        try {
+            DB::transaction(function () use ($request, $id, $validated) {
+                $refund = DB::table('booking_refund_requests')
+                    ->where('id', $id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (!$refund) {
+                    throw new RuntimeException(
+                        'Không tìm thấy yêu cầu hoàn tiền.'
+                    );
+                }
+
+                if ($refund->status !== 'approved') {
+                    throw new RuntimeException(
+                        'Yêu cầu phải được duyệt trước khi xác nhận hoàn tiền.'
+                    );
+                }
+
+                $transactionId = trim(
+                    $validated['refund_transaction_id']
+                );
+
+                $duplicate = DB::table('booking_refund_requests')
+                    ->where('refund_transaction_id', $transactionId)
+                    ->where('id', '<>', $id)
+                    ->exists();
+
+                if ($duplicate) {
+                    throw new RuntimeException(
+                        'Mã giao dịch hoàn tiền đã được sử dụng.'
+                    );
+                }
+
+                $admin = $request->user();
+                $adminId = $admin->MaNguoiDung ?? $admin->getAuthIdentifier();
+
+                DB::table('booking_refund_requests')
+                    ->where('id', $id)
+                    ->update([
+                        'status' => 'refunded',
+                        'refund_transaction_id' => $transactionId,
+                        'admin_note' => trim(
+                            (string) ($validated['admin_note'] ?? '')
+                        ) ?: null,
+                        'processed_by' => $adminId,
+                        'refunded_at' => now(),
+                        'updated_at' => now(),
+                    ]);
+            });
+
+            return response()->json([
+                'success' => true,
+                'message' => 'Đã ghi nhận giao dịch hoàn tiền.',
+            ]);
+        } catch (RuntimeException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        } catch (Throwable $e) {
+            report($e);
+
+            return response()->json([
+                'success' => false,
+                'message' => 'Không thể cập nhật trạng thái hoàn tiền.',
+            ], 500);
+        }
+    }
 }

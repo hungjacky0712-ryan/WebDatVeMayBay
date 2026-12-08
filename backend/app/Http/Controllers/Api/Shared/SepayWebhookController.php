@@ -129,9 +129,14 @@ class SepayWebhookController extends Controller
                     $matchStatus = 'unmatched';
                 } elseif (!hash_equals($expectedAccount, $accountNumber)) {
                     $matchStatus = 'account_mismatch';
+                } elseif (DB::table('booking_cancellations')
+                    ->where('booking_id', $paymentRequest->booking_id)
+                    ->whereIn('status', ['quoting', 'quoted', 'confirming', 'confirmed'])
+                    ->exists()) {
+                    $matchStatus = 'cancellation_in_progress';
                 } elseif (abs($transferAmount - (float) $paymentRequest->expected_amount) > 0.009) {
                     $matchStatus = 'amount_mismatch';
-                } elseif (in_array($paymentRequest->status, ['confirmed', 'expired', 'rejected'], true)) {
+                } elseif (in_array($paymentRequest->status, ['confirmed', 'expired', 'rejected', 'cancelled'], true)) {
                     $matchStatus = 'request_already_closed';
                 } elseif (strtotime((string) $paymentRequest->expires_at) < time()) {
                     $matchStatus = 'request_expired';

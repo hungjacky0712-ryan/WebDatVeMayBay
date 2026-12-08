@@ -13,7 +13,7 @@ use App\Http\Controllers\Api\Shared\SanBayController;
 use App\Http\Controllers\Api\Shared\MayBayController;
 use App\Http\Controllers\Api\Shared\DuffelFlightController;
 
-
+use App\Http\Controllers\Api\User\UserBookingActionController;
 use App\Http\Controllers\Api\User\ChuyenBayController;
 use App\Http\Controllers\Api\User\UserProfileController;
 use App\Http\Controllers\Api\User\UserBookingController;
@@ -139,6 +139,28 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::prefix('user')->group(function () {
         Route::post('/payments/sepay', [SepayPaymentController::class, 'store']);
         Route::get('/payments/sepay/{id}', [SepayPaymentController::class, 'show'])->whereNumber('id');
+        // Hủy đơn Duffel chưa thanh toán
+Route::post('/bookings/{bookingId}/cancel/quote', [
+    UserBookingActionController::class,
+    'quoteCancellation'
+])->whereNumber('bookingId');
+
+Route::post('/bookings/{bookingId}/cancel', [
+    UserBookingActionController::class,
+    'confirmCancellation'
+])->whereNumber('bookingId');
+
+// Yêu cầu hoàn tiền
+Route::post('/bookings/{bookingId}/refund-request', [
+    UserBookingActionController::class,
+    'createRefundRequest'
+])->whereNumber('bookingId');
+
+// Tải vé điện tử PDF
+Route::get('/bookings/{bookingId}/ticket', [
+    UserBookingActionController::class,
+    'downloadTicket'
+])->whereNumber('bookingId');
 
 
         // Hồ sơ khách hàng
@@ -181,6 +203,13 @@ Route::get('/tickets', [
             Route::get('/', [SepayPaymentAdminController::class, 'index']);
             Route::get('/{id}', [SepayPaymentAdminController::class, 'show'])->whereNumber('id');
             Route::post('/{eventId}/confirm', [SepayPaymentAdminController::class, 'confirm'])->whereNumber('eventId');
+
+            // Quan ly yeu cau hoan tien
+            Route::get('/refund-requests', [SepayPaymentAdminController::class, 'refundIndex']);
+            Route::get('/refund-requests/{id}', [SepayPaymentAdminController::class, 'refundShow'])->whereNumber('id');
+            Route::post('/refund-requests/{id}/approve', [SepayPaymentAdminController::class, 'approveRefund'])->whereNumber('id');
+            Route::post('/refund-requests/{id}/reject', [SepayPaymentAdminController::class, 'rejectRefund'])->whereNumber('id');
+            Route::post('/refund-requests/{id}/refunded', [SepayPaymentAdminController::class, 'markRefunded'])->whereNumber('id');
         });
 
 

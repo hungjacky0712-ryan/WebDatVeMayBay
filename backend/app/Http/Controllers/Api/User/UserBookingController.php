@@ -1162,6 +1162,74 @@ class UserBookingController extends Controller
             'tt.MaGiaoDich as MaGiaoDichThanhToan',
             'tt.NgayThanhToan',
         ])
+        ->selectSub(
+            DB::table('booking_cancellations')
+                ->select('id')
+                ->whereColumn('booking_id', 'dv.MaDatVe')
+                ->orderByDesc('id')
+                ->limit(1),
+            'CancellationId'
+        )
+        ->selectSub(
+            DB::table('booking_cancellations')
+                ->select('status')
+                ->whereColumn('booking_id', 'dv.MaDatVe')
+                ->orderByDesc('id')
+                ->limit(1),
+            'CancellationStatus'
+        )
+        ->selectSub(
+            DB::table('booking_cancellations')
+                ->select('refund_amount')
+                ->whereColumn('booking_id', 'dv.MaDatVe')
+                ->orderByDesc('id')
+                ->limit(1),
+            'CancellationRefundAmount'
+        )
+        ->selectSub(
+            DB::table('booking_cancellations')
+                ->select('refund_currency')
+                ->whereColumn('booking_id', 'dv.MaDatVe')
+                ->orderByDesc('id')
+                ->limit(1),
+            'CancellationRefundCurrency'
+        )
+        ->selectSub(
+            DB::table('booking_cancellations')
+                ->select('refund_to')
+                ->whereColumn('booking_id', 'dv.MaDatVe')
+                ->orderByDesc('id')
+                ->limit(1),
+            'CancellationRefundTo'
+        )
+        ->selectSub(
+            DB::table('booking_cancellations')
+                ->select('expires_at')
+                ->whereColumn('booking_id', 'dv.MaDatVe')
+                ->orderByDesc('id')
+                ->limit(1),
+            'CancellationExpiresAt'
+        )
+        ->selectSub(
+            DB::table('booking_refund_requests')
+                ->select('status')
+                ->whereColumn('booking_id', 'dv.MaDatVe')
+                ->orderByDesc('id')
+                ->limit(1),
+            'RefundStatus'
+        )
+        ->selectSub(
+            DB::table('VeDienTu as vdt')
+                ->join(
+                    'ChiTietDatVe as ct',
+                    'vdt.MaChiTiet',
+                    '=',
+                    'ct.MaChiTiet'
+                )
+                ->selectRaw('COUNT(*)')
+                ->whereColumn('ct.MaDatVe', 'dv.MaDatVe'),
+            'SoLuongVeDienTu'
+        )
         ->orderByDesc('dv.NgayDat')
         ->orderByDesc('dv.MaDatVe')
         ->get();

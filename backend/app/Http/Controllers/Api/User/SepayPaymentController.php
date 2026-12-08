@@ -54,6 +54,17 @@ class SepayPaymentController extends Controller
                     throw new RuntimeException('Không tìm thấy đơn đặt vé thuộc tài khoản của bạn.');
                 }
 
+                $cancellationInProgress = DB::table('booking_cancellations')
+                    ->where('booking_id', $booking->MaDatVe)
+                    ->whereIn('status', ['quoting', 'quoted', 'confirming', 'confirmed'])
+                    ->exists();
+
+                if ($cancellationInProgress) {
+                    throw new RuntimeException(
+                        'Đơn đang có yêu cầu hủy hoặc đã được hủy. Không thể tạo mã thanh toán mới.'
+                    );
+                }
+
                 $existing = DB::table('sepay_payment_requests')
                     ->where('booking_id', $booking->MaDatVe)
                     ->whereIn('status', ['pending', 'detected', 'confirmed'])
