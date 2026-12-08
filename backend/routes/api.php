@@ -7,19 +7,21 @@ use App\Http\Controllers\Api\Admin\DatVeController;
 use App\Http\Controllers\Api\Admin\HanhKhachController;
 use App\Http\Controllers\Api\Admin\CustomerManagementController;
 use App\Http\Controllers\Api\Admin\PaymentManagementController;
+use App\Http\Controllers\Api\Admin\SepayPaymentAdminController;
+use App\Http\Controllers\Api\Admin\DuffelTicketIssuanceController;
 
 use App\Http\Controllers\Api\Shared\AuthController;
 use App\Http\Controllers\Api\Shared\SanBayController;
 use App\Http\Controllers\Api\Shared\MayBayController;
 use App\Http\Controllers\Api\Shared\DuffelFlightController;
+use App\Http\Controllers\Api\Shared\SepayWebhookController;
 
-use App\Http\Controllers\Api\User\UserBookingActionController;
 use App\Http\Controllers\Api\User\ChuyenBayController;
 use App\Http\Controllers\Api\User\UserProfileController;
 use App\Http\Controllers\Api\User\UserBookingController;
-use App\Http\Controllers\Api\Shared\SepayWebhookController;
+use App\Http\Controllers\Api\User\UserBookingActionController;
 use App\Http\Controllers\Api\User\SepayPaymentController;
-use App\Http\Controllers\Api\Admin\SepayPaymentAdminController;
+
 use App\Http\Middleware\AdminOnly;
 
 
@@ -53,7 +55,6 @@ Route::post('/customer/login', [AuthController::class, 'customerLogin'])
 */
 
 Route::get('/sanbay', [SanBayController::class, 'index']);
-
 Route::get('/sanbay/{sanbay}', [SanBayController::class, 'show']);
 
 
@@ -64,7 +65,6 @@ Route::get('/sanbay/{sanbay}', [SanBayController::class, 'show']);
 */
 
 Route::get('/maybay', [MayBayController::class, 'index']);
-
 Route::get('/maybay/{id}', [MayBayController::class, 'show']);
 
 
@@ -79,7 +79,7 @@ Route::get('/hanghangkhong', function () {
         'success' => true,
         'data' => DB::table('HangHangKhong')
             ->orderBy('MaHang')
-            ->get()
+            ->get(),
     ]);
 });
 
@@ -91,7 +91,6 @@ Route::get('/hanghangkhong', function () {
 */
 
 Route::get('/chuyenbay', [ChuyenBayController::class, 'index']);
-
 Route::get('/chuyenbay/{id}', [ChuyenBayController::class, 'show']);
 
 
@@ -103,18 +102,31 @@ Route::get('/chuyenbay/{id}', [ChuyenBayController::class, 'show']);
 
 Route::post('/duffel/flights/search', [
     DuffelFlightController::class,
-    'search'
+    'search',
 ]);
 
 
 /*
 |--------------------------------------------------------------------------
-| 8. API YÊU CẦU ĐĂNG NHẬP SANCTUM
+| 8. SEPAY WEBHOOK
+|--------------------------------------------------------------------------
+|
+| Public route. Chữ ký HMAC được kiểm tra trong controller.
+|
+*/
+
+Route::post('/sepay/webhook', [
+    SepayWebhookController::class,
+    'handle',
+])->middleware('throttle:120,1');
+
+
+/*
+|--------------------------------------------------------------------------
+| 9. API YÊU CẦU ĐĂNG NHẬP SANCTUM
 |--------------------------------------------------------------------------
 */
 
-// SePay webhook: public route; HMAC validation runs inside the controller.
-Route::post('/sepay/webhook', [SepayWebhookController::class, 'handle'])->middleware('throttle:120,1');
 Route::middleware('auth:sanctum')->group(function () {
 
     /*
@@ -128,67 +140,79 @@ Route::middleware('auth:sanctum')->group(function () {
 
     /*
     |--------------------------------------------------------------------------
-    | 9. API KHÁCH HÀNG
+    | API KHÁCH HÀNG
     |--------------------------------------------------------------------------
-    |
-    | Những API này yêu cầu đăng nhập bằng customer_token.
-    | UserProfileController tự kiểm tra VaiTro = KhachHang.
-    |
     */
 
     Route::prefix('user')->group(function () {
-        Route::post('/payments/sepay', [SepayPaymentController::class, 'store']);
-        Route::get('/payments/sepay/{id}', [SepayPaymentController::class, 'show'])->whereNumber('id');
+
+        // Thanh toán SePay
+        Route::post('/payments/sepay', [
+            SepayPaymentController::class,
+            'store',
+        ]);
+
+        Route::get('/payments/sepay/{id}', [
+            SepayPaymentController::class,
+            'show',
+        ])->whereNumber('id');
+
+
+        // Lịch sử đặt vé
+        Route::get('/bookings', [
+            UserBookingController::class,
+            'bookings',
+        ]);
+
+        Route::post('/bookings', [
+            UserBookingController::class,
+            'store',
+        ]);
+
+
         // Hủy đơn Duffel chưa thanh toán
-Route::post('/bookings/{bookingId}/cancel/quote', [
-    UserBookingActionController::class,
-    'quoteCancellation'
-])->whereNumber('bookingId');
+        Route::post('/bookings/{bookingId}/cancel/quote', [
+            UserBookingActionController::class,
+            'quoteCancellation',
+        ])->whereNumber('bookingId');
 
-Route::post('/bookings/{bookingId}/cancel', [
-    UserBookingActionController::class,
-    'confirmCancellation'
-])->whereNumber('bookingId');
+        Route::post('/bookings/{bookingId}/cancel', [
+            UserBookingActionController::class,
+            'confirmCancellation',
+        ])->whereNumber('bookingId');
 
-// Yêu cầu hoàn tiền
-Route::post('/bookings/{bookingId}/refund-request', [
-    UserBookingActionController::class,
-    'createRefundRequest'
-])->whereNumber('bookingId');
 
-// Tải vé điện tử PDF
-Route::get('/bookings/{bookingId}/ticket', [
-    UserBookingActionController::class,
-    'downloadTicket'
-])->whereNumber('bookingId');
+        // Yêu cầu hoàn tiền
+        Route::post('/bookings/{bookingId}/refund-request', [
+            UserBookingActionController::class,
+            'createRefundRequest',
+        ])->whereNumber('bookingId');
+
+
+        // Tải vé điện tử PDF
+        Route::get('/bookings/{bookingId}/ticket', [
+            UserBookingActionController::class,
+            'downloadTicket',
+        ])->whereNumber('bookingId');
+
+
+        // Vé điện tử của khách hàng
+        Route::get('/tickets', [
+            UserBookingController::class,
+            'tickets',
+        ]);
 
 
         // Hồ sơ khách hàng
         Route::get('/profile', [
             UserProfileController::class,
-            'show'
+            'show',
         ]);
 
         Route::put('/profile', [
             UserProfileController::class,
-            'update'
+            'update',
         ]);
-        // Lịch sử đặt vé của khách hàng
-Route::get('/bookings', [
-    UserBookingController::class,
-    'bookings'
-]);
-Route::post('/bookings', [
-    UserBookingController::class,
-    'store'
-]);
-
-// Vé điện tử của khách hàng
-Route::get('/tickets', [
-    UserBookingController::class,
-    'tickets'
-]);
-
     });
 
 
@@ -199,17 +223,61 @@ Route::get('/tickets', [
     */
 
     Route::middleware(AdminOnly::class)->group(function () {
-        Route::prefix('admin/sepay-payments')->group(function () {
-            Route::get('/', [SepayPaymentAdminController::class, 'index']);
-            Route::get('/{id}', [SepayPaymentAdminController::class, 'show'])->whereNumber('id');
-            Route::post('/{eventId}/confirm', [SepayPaymentAdminController::class, 'confirm'])->whereNumber('eventId');
 
-            // Quan ly yeu cau hoan tien
-            Route::get('/refund-requests', [SepayPaymentAdminController::class, 'refundIndex']);
-            Route::get('/refund-requests/{id}', [SepayPaymentAdminController::class, 'refundShow'])->whereNumber('id');
-            Route::post('/refund-requests/{id}/approve', [SepayPaymentAdminController::class, 'approveRefund'])->whereNumber('id');
-            Route::post('/refund-requests/{id}/reject', [SepayPaymentAdminController::class, 'rejectRefund'])->whereNumber('id');
-            Route::post('/refund-requests/{id}/refunded', [SepayPaymentAdminController::class, 'markRefunded'])->whereNumber('id');
+
+        /*
+        |--------------------------------------------------------------------------
+        | ĐỐI SOÁT THANH TOÁN SEPAY VÀ HOÀN TIỀN
+        |--------------------------------------------------------------------------
+        */
+
+        Route::prefix('admin/sepay-payments')->group(function () {
+
+            Route::get('/', [
+                SepayPaymentAdminController::class,
+                'index',
+            ]);
+
+            Route::get('/{id}', [
+                SepayPaymentAdminController::class,
+                'show',
+            ])->whereNumber('id');
+
+            Route::post('/{eventId}/confirm', [
+                SepayPaymentAdminController::class,
+                'confirm',
+            ])->whereNumber('eventId');
+
+
+            // Danh sách và chi tiết yêu cầu hoàn tiền
+            Route::get('/refund-requests', [
+                SepayPaymentAdminController::class,
+                'refundIndex',
+            ]);
+
+            Route::get('/refund-requests/{id}', [
+                SepayPaymentAdminController::class,
+                'refundShow',
+            ])->whereNumber('id');
+
+
+            // Duyệt hoặc từ chối yêu cầu hoàn tiền
+            Route::post('/refund-requests/{id}/approve', [
+                SepayPaymentAdminController::class,
+                'approveRefund',
+            ])->whereNumber('id');
+
+            Route::post('/refund-requests/{id}/reject', [
+                SepayPaymentAdminController::class,
+                'rejectRefund',
+            ])->whereNumber('id');
+
+
+            // Ghi nhận đã chuyển tiền hoàn thực tế
+            Route::post('/refund-requests/{id}/refunded', [
+                SepayPaymentAdminController::class,
+                'markRefunded',
+            ])->whereNumber('id');
         });
 
 
@@ -223,19 +291,18 @@ Route::get('/tickets', [
 
             Route::get('/', [
                 CustomerManagementController::class,
-                'index'
+                'index',
             ]);
 
             Route::get('/{id}', [
                 CustomerManagementController::class,
-                'show'
+                'show',
             ]);
 
             Route::patch('/{id}/status', [
                 CustomerManagementController::class,
-                'updateStatus'
+                'updateStatus',
             ]);
-
         });
 
 
@@ -249,14 +316,13 @@ Route::get('/tickets', [
 
             Route::get('/', [
                 PaymentManagementController::class,
-                'index'
+                'index',
             ]);
 
             Route::get('/{id}', [
                 PaymentManagementController::class,
-                'show'
+                'show',
             ]);
-
         });
 
 
@@ -268,22 +334,22 @@ Route::get('/tickets', [
 
         Route::post('/sanbay', [
             SanBayController::class,
-            'store'
+            'store',
         ]);
 
         Route::put('/sanbay/{sanbay}', [
             SanBayController::class,
-            'update'
+            'update',
         ]);
 
         Route::patch('/sanbay/{sanbay}', [
             SanBayController::class,
-            'update'
+            'update',
         ]);
 
         Route::delete('/sanbay/{sanbay}', [
             SanBayController::class,
-            'destroy'
+            'destroy',
         ]);
 
 
@@ -295,22 +361,22 @@ Route::get('/tickets', [
 
         Route::post('/maybay', [
             MayBayController::class,
-            'store'
+            'store',
         ]);
 
         Route::put('/maybay/{id}', [
             MayBayController::class,
-            'update'
+            'update',
         ]);
 
         Route::patch('/maybay/{id}', [
             MayBayController::class,
-            'update'
+            'update',
         ]);
 
         Route::delete('/maybay/{id}', [
             MayBayController::class,
-            'destroy'
+            'destroy',
         ]);
 
 
@@ -322,45 +388,54 @@ Route::get('/tickets', [
 
         Route::get('/hanhkhach', [
             HanhKhachController::class,
-            'index'
+            'index',
         ]);
 
         Route::get('/hanhkhach/{id}', [
             HanhKhachController::class,
-            'show'
+            'show',
         ]);
 
         Route::post('/hanhkhach', [
             HanhKhachController::class,
-            'store'
+            'store',
         ]);
 
         Route::put('/hanhkhach/{id}', [
             HanhKhachController::class,
-            'update'
+            'update',
         ]);
 
         Route::delete('/hanhkhach/{id}', [
             HanhKhachController::class,
-            'destroy'
+            'destroy',
         ]);
 
 
         /*
         |--------------------------------------------------------------------------
-        | QUẢN LÝ ĐẶT VÉ
+        | QUẢN LÝ ĐẶT VÉ VÀ PHÁT HÀNH VÉ DUFFEL
         |--------------------------------------------------------------------------
         */
 
         Route::get('/datve', [
             DatVeController::class,
-            'index'
+            'index',
         ]);
 
         Route::get('/datve/{id}', [
             DatVeController::class,
-            'show'
-        ]);
+            'show',
+        ])->whereNumber('id');
+        Route::post('/datve/{id}/cancel-unpaid', [
+    DatVeController::class,
+    'cancelUnpaid',
+])->whereNumber('id');
+
+        Route::post('/datve/{id}/issue-tickets', [
+            DuffelTicketIssuanceController::class,
+            'issue',
+        ])->whereNumber('id');
 
 
         /*
@@ -384,7 +459,6 @@ Route::get('/tickets', [
                 'database' => $database,
                 'total_tables' => count($tables),
             ]);
-
         });
 
 
@@ -405,11 +479,8 @@ Route::get('/tickets', [
 
             return response()->json([
                 'success' => true,
-                'data' => $tables
+                'data' => $tables,
             ]);
-
         });
-
     });
-
 });

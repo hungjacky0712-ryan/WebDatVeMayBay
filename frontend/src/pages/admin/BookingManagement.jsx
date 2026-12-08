@@ -65,6 +65,9 @@ export default function BookingManagement() {
   const [selectedBooking, setSelectedBooking] = useState(null);
   const [detailLoading, setDetailLoading] = useState(false);
   const [detailError, setDetailError] = useState("");
+  const [issuingBookingId, setIssuingBookingId] = useState(null);
+  const [cancellingBookingId, setCancellingBookingId] = useState(null);
+  const [issueNotice, setIssueNotice] = useState("");
 
   const getHeaders = () => {
     const token = sessionStorage.getItem("admin_token");
@@ -164,6 +167,104 @@ export default function BookingManagement() {
   const closeDetail = () => {
     setSelectedBooking(null);
     setDetailError("");
+    setIssueNotice("");
+  };
+
+  const cancelUnpaidBooking = async (booking) => {
+    const ok = window.confirm(
+      "Xác nhận hủy đơn chưa thanh toán trên Duffel và đóng mã QR SePay?\n\nKhông thể tự khôi phục Order sau khi Duffel xác nhận hủy."
+    );
+
+    if (!ok) return;
+
+    setCancellingBookingId(booking.MaDatVe);
+    setDetailError("");
+    setIssueNotice("");
+
+    try {
+      const response = await fetch(
+        `${API_BASE}/api/datve/${booking.MaDatVe}/cancel-unpaid`,
+        {
+          method: "POST",
+          headers: {
+            ...getHeaders(),
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({}),
+        }
+      );
+
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || `Không thể hủy đơn (${response.status}).`
+        );
+      }
+
+      setIssueNotice(
+        result.warning
+          ? `${result.message} ${result.warning}`
+          : result.message || "Đã hủy đơn chờ thanh toán."
+      );
+
+      await openBookingDetail(booking.MaDatVe);
+      await loadBookings();
+    } catch (err) {
+      setDetailError(err.message || "Không thể hủy đơn.");
+    } finally {
+      setCancellingBookingId(null);
+    }
+  };
+  const issueTickets = async (booking) => {
+    const confirmed = window.confirm(
+      "Bạn xác nhận thanh toán Order HOLD bằng số dư tài khoản Duffel và phát hành vé?\n\nChỉ tiếp tục khi đã kiểm tra đúng đơn và đang sử dụng môi trường Test Mode."
+    );
+
+    if (!confirmed) return;
+
+    setIssuingBookingId(booking.MaDatVe);
+    setDetailError("");
+    setIssueNotice("");
+
+    try {
+      const response = await fetch(
+        `${API_BASE}/api/datve/${booking.MaDatVe}/issue-tickets`,
+        {
+          method: "POST",
+          headers: {
+            ...getHeaders(),
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({}),
+        }
+      );
+
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || `Không thể phát hành vé (${response.status}).`
+        );
+      }
+
+      const count = result.data?.ticket_count;
+
+      setIssueNotice(
+        count
+          ? `${result.message} Tổng số vé: ${count}.`
+          : result.message || "Đã xử lý yêu cầu phát hành vé."
+      );
+
+      await openBookingDetail(booking.MaDatVe);
+      await loadBookings();
+    } catch (err) {
+      setDetailError(
+        err.message || "Không thể thanh toán Duffel và phát hành vé."
+      );
+    } finally {
+      setIssuingBookingId(null);
+    }
   };
 
   return (
@@ -515,6 +616,87 @@ export default function BookingManagement() {
                   <p className="booking-modal-message">
                     Chưa có thông tin thanh toán.
                   </p>
+                )}
+                {selectedBooking.booking.NguonDatVe === "Duffel" &&
+                  selectedBooking.booking.MaOrderDuffel &&
+                  selectedBooking.booking.TrangThai === "ChoThanhToan" &&
+                  selectedBooking.booking.CancellationStatus !== "confirmed" &&
+                  !selectedBooking.payments?.some(
+                    (payment) => payment.TrangThai === "DaThanhToan"
+                  ) && (
+                    <section className="booking-cancel-section">
+                      <h3>Hủy đơn đang chờ thanh toán</h3>
+                      <p>
+                        Hủy Order HOLD trên Duffel và đóng mã QR SePay
+                        chưa nhận giao dịch.
+                      </p>
+                      <button
+                        type="button"
+                        className="booking-cancel-button"
+                        disabled={
+                          cancellingBookingId === selectedBooking.booking.MaDatVe
+                        }
+                        onClick={() =>
+                          cancelUnpaidBooking(selectedBooking.booking)
+                        }
+                      >
+                        {cancellingBookingId === selectedBooking.booking.MaDatVe
+                          ? "Đang hủy đơn..."
+                          : "Hủy đơn chờ thanh toán"}
+                      </button>
+                    </section>
+                  )}
+                {selectedBooking.booking.NguonDatVe === "Duffel" &&
+                  selectedBooking.booking.MaOrderDuffel &&
+                  ["ChoXacNhan", "DaXacNhan"].includes(
+                    selectedBooking.booking.TrangThai
+                  ) &&
+                  selectedBooking.details?.length > 0 &&
+                  selectedBooking.payments?.some(
+                    (payment) => payment.TrangThai === "DaThanhToan"
+                  ) && (
+                    <section className="booking-issue-section">
+                      <h3>Phát hành vé điện tử Duffel</h3>
+
+                      {selectedBooking.details.every(
+                        (detail) => Boolean(detail.SoVe)
+                      ) ? (
+                        <p>
+                          Đã có đủ vé điện tử cho tất cả hành khách.
+                        </p>
+                      ) : (
+                        <>
+                          <p>
+                            Hệ thống sẽ kiểm tra Order Duffel, thanh toán
+                            bằng số dư Duffel nếu chưa thanh toán và lưu
+                            chứng từ điện tử thật vào cơ sở dữ liệu.
+                          </p>
+
+                          <button
+                            type="button"
+                            className="booking-issue-button"
+                            disabled={
+                              issuingBookingId ===
+                              selectedBooking.booking.MaDatVe
+                            }
+                            onClick={() =>
+                              issueTickets(selectedBooking.booking)
+                            }
+                          >
+                            {issuingBookingId ===
+                            selectedBooking.booking.MaDatVe
+                              ? "Đang kiểm tra và phát hành..."
+                              : "Thanh toán Duffel & phát hành vé"}
+                          </button>
+                        </>
+                      )}
+                    </section>
+                  )}
+
+                {issueNotice && (
+                  <div className="booking-alert booking-alert--success">
+                    {issueNotice}
+                  </div>
                 )}
               </div>
             )}
