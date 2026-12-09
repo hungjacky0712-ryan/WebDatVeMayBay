@@ -372,13 +372,28 @@ export default function Booking() {
         return;
       }
 
-      // Không tự điều hướng hoặc tự gọi lại tìm kiếm khi Offer hết hạn.
-      // Backend sẽ trả yêu cầu nội bộ đã ký nếu Offer không còn khả dụng.
+      // Offer cũ đã hết hạn/thay đổi: quay lại kết quả để gọi Duffel
+      // tạo Offer Request mới. Giữ dữ liệu hành khách/liên hệ, nhưng bắt buộc
+      // người dùng chọn lại chuyến và xác nhận tên/giá trước khi gửi HOLD.
       if (
+        result.retry_search === true ||
         result.error_code === "OFFER_NO_LONGER_AVAILABLE" ||
         result.error_code === "OFFER_PRICE_CHANGED"
       ) {
-        setError(result.message || "Offer đã thay đổi và chưa thể tạo HOLD.");
+        navigate("/user/flight-results", {
+          replace: true,
+          state: {
+            ...search,
+            retryNotice: result.message || "Offer đã thay đổi. Danh sách chuyến bay đang được làm mới; vui lòng chọn lại chuyến.",
+            bookingDraft: {
+              passengers: normalizedPassengers,
+              contact: {
+                EmailLienHe: email,
+                SDTLienHe: phone,
+              },
+            },
+          },
+        });
         return;
       }
 

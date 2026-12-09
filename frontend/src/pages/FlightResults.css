@@ -307,3 +307,15 @@
   font-size: 13px;
   margin: 0 0 24px;
 }
+
+.search-retry-notice {
+  margin: 12px auto 18px;
+  padding: 12px 16px;
+  max-width: 1100px;
+  border: 1px solid #f0c36d;
+  border-radius: 10px;
+  background: #fff8e8;
+  color: #76520b;
+  font-size: 14px;
+  line-height: 1.5;
+}
