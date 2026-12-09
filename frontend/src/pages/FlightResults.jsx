@@ -380,16 +380,12 @@ function FlightResults() {
         return;
       }
 
-      // Không tạo Offer mặc định type=adult trước khi biết tuổi thực tế.
-      // Điều này giúp Offer được tìm theo đúng dữ liệu hành khách ngay từ đầu.
-      if (passengerAgesKey === null) {
-        setFlights([]);
-        setError("");
-        setLoading(false);
-        return;
-      }
-
-      const requestPassengerAges = passengerAgesKey.split(",").map(Number);
+      // Khi chưa nhập đủ ngày sinh, tìm trước bằng nhóm adult mặc định.
+      // Khi đã nhập đủ, gửi passenger_ages để Duffel làm mới Offer theo tuổi.
+      const requestPassengerAges =
+        passengerAgesKey === null
+          ? null
+          : passengerAgesKey.split(",").map(Number);
 
       if (
         requestPassengerAges &&
