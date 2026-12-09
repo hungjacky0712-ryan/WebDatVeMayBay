@@ -216,9 +216,10 @@ export default function BookingManagement() {
       setCancellingBookingId(null);
     }
   };
+
   const issueTickets = async (booking) => {
     const confirmed = window.confirm(
-      "Bạn xác nhận thanh toán Order HOLD bằng số dư tài khoản Duffel và phát hành vé?\n\nChỉ tiếp tục khi đã kiểm tra đúng đơn và đang sử dụng môi trường Test Mode."
+      "Bạn xác nhận duyệt xuất vé cho đơn này?\n\nHệ thống sẽ tự kiểm tra Order Duffel, đối soát lịch sử thanh toán, sử dụng số dư Duffel nếu Order còn chờ thanh toán và lưu vé điện tử chính thức khi Duffel phát hành. Nếu giao dịch đang xử lý hoặc kết quả chưa rõ, hệ thống sẽ dừng để tránh thanh toán trùng."
     );
 
     if (!confirmed) return;
@@ -253,14 +254,14 @@ export default function BookingManagement() {
       setIssueNotice(
         count
           ? `${result.message} Tổng số vé: ${count}.`
-          : result.message || "Đã xử lý yêu cầu phát hành vé."
+          : result.message || "Đã xử lý yêu cầu duyệt xuất vé."
       );
 
       await openBookingDetail(booking.MaDatVe);
       await loadBookings();
     } catch (err) {
       setDetailError(
-        err.message || "Không thể thanh toán Duffel và phát hành vé."
+        err.message || "Không thể xử lý duyệt xuất vé Duffel."
       );
     } finally {
       setIssuingBookingId(null);
@@ -617,6 +618,7 @@ export default function BookingManagement() {
                     Chưa có thông tin thanh toán.
                   </p>
                 )}
+
                 {selectedBooking.booking.NguonDatVe === "Duffel" &&
                   selectedBooking.booking.MaOrderDuffel &&
                   selectedBooking.booking.TrangThai === "ChoThanhToan" &&
@@ -646,6 +648,7 @@ export default function BookingManagement() {
                       </button>
                     </section>
                   )}
+
                 {selectedBooking.booking.NguonDatVe === "Duffel" &&
                   selectedBooking.booking.MaOrderDuffel &&
                   ["ChoXacNhan", "DaXacNhan"].includes(
@@ -656,20 +659,21 @@ export default function BookingManagement() {
                     (payment) => payment.TrangThai === "DaThanhToan"
                   ) && (
                     <section className="booking-issue-section">
-                      <h3>Phát hành vé điện tử Duffel</h3>
+                      <h3>Duyệt xuất vé điện tử</h3>
 
                       {selectedBooking.details.every(
                         (detail) => Boolean(detail.SoVe)
                       ) ? (
                         <p>
-                          Đã có đủ vé điện tử cho tất cả hành khách.
+                          Đơn đã có đủ vé điện tử cho tất cả hành khách.
                         </p>
                       ) : (
                         <>
                           <p>
-                            Hệ thống sẽ kiểm tra Order Duffel, thanh toán
-                            bằng số dư Duffel nếu chưa thanh toán và lưu
-                            chứng từ điện tử thật vào cơ sở dữ liệu.
+                            Khi Admin duyệt, hệ thống tự kiểm tra Order Duffel,
+                            đối soát các giao dịch trước đó và thanh toán bằng
+                            số dư Duffel nếu Order còn chờ thanh toán. Vé chỉ
+                            được lưu sau khi Duffel trả chứng từ điện tử thật.
                           </p>
 
                           <button
@@ -685,8 +689,8 @@ export default function BookingManagement() {
                           >
                             {issuingBookingId ===
                             selectedBooking.booking.MaDatVe
-                              ? "Đang kiểm tra và phát hành..."
-                              : "Thanh toán Duffel & phát hành vé"}
+                              ? "Đang xử lý duyệt xuất vé..."
+                              : "Duyệt và phát hành vé"}
                           </button>
                         </>
                       )}

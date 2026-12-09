@@ -320,6 +320,8 @@ class DuffelTicketIssuanceController extends Controller
                         JSON_UNESCAPED_SLASHES |
                         JSON_THROW_ON_ERROR
                     ),
+                    // Chỉ xác nhận đơn khi đã lưu đủ vé điện tử thật.
+                    'TrangThai' => 'DaXacNhan',
                 ]);
         });
 
@@ -330,8 +332,8 @@ class DuffelTicketIssuanceController extends Controller
     }
 
     /**
-     * Admin thanh toán Order HOLD bằng Duffel Balance
-     * và lưu electronic_ticket vào VeDienTu.
+     * Admin duyệt xuất vé: thanh toán Order HOLD bằng Duffel Balance
+     * (nếu Order còn chờ thanh toán) và lưu electronic_ticket vào VeDienTu.
      */
     public function issue(Request $request, int $id)
     {
@@ -412,6 +414,13 @@ class DuffelTicketIssuanceController extends Controller
                     $detailsCount > 0 &&
                     $existingTicketCount === $detailsCount
                 ) {
+                    // Đồng bộ đơn cũ đã có đủ vé nhưng trạng thái chưa cập nhật.
+                    DB::table('DatVe')
+                        ->where('MaDatVe', $id)
+                        ->update([
+                            'TrangThai' => 'DaXacNhan',
+                        ]);
+
                     return [
                         'already_issued' => true,
                         'ticket_count' => $existingTicketCount,
@@ -757,8 +766,8 @@ class DuffelTicketIssuanceController extends Controller
                 ], 409);
             }
 
-                        // Chi cho phep thanh toan khi Order duoc xac nhan la Test Mode.
-            // Fail-closed: live_mode true hoac khong co deu bi tu choi.
+            // Chỉ cho phép thanh toán khi Order được xác nhận là Test Mode.
+            // Fail-closed: live_mode true hoặc không có đều bị từ chối.
             if (
                 !array_key_exists('live_mode', $order) ||
                 $order['live_mode'] !== false
@@ -778,7 +787,8 @@ class DuffelTicketIssuanceController extends Controller
                     'live_mode' => $order['live_mode'] ?? null,
                 ], 403);
             }
-// Đối chiếu lại số tiền gốc khách đã thanh toán.
+
+            // Đối chiếu lại số tiền gốc khách đã thanh toán.
             $savedAmount = data_get(
                 $journey,
                 'GiaGoc',
