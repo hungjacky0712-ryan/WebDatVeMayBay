@@ -257,21 +257,19 @@ export default function Booking() {
       return;
     }
 
-    // Offer phải được đặt với đúng nhóm tuổi đã dùng lúc tìm kiếm.
-    if (Array.isArray(flight.passenger_ages)) {
-      const currentAges = normalizedPassengers.map((passenger) =>
-        getAgeAtDeparture(passenger.NgaySinh, search.departure)
+    // Kiểm tra tuổi hành khách tại ngày khởi hành.
+    const invalidAgeIndex = normalizedPassengers.findIndex((passenger) => {
+      const age = getAgeAtDeparture(passenger.NgaySinh, search.departure);
+      return !Number.isInteger(age) || age < 18 || age > 120;
+    });
+
+    if (invalidAgeIndex !== -1) {
+      setError(
+        `Hành khách thứ ${invalidAgeIndex + 1} phải từ đủ 18 tuổi tại ngày khởi hành.`
       );
-      const samePassengerAges =
-        currentAges.length === flight.passenger_ages.length &&
-        currentAges.every((age, index) => age === Number(flight.passenger_ages[index]));
-
-      if (!samePassengerAges) {
-        setError("Ngày sinh đã thay đổi so với thông tin dùng để tìm Offer. Vui lòng tìm kiếm lại chuyến bay.");
-        return;
-      }
+      setLoading(false);
+      return;
     }
-
     const invalidNameIndex = normalizedPassengers.findIndex(
       (passenger) =>
         passenger.FamilyName.length > 20 ||
@@ -644,12 +642,8 @@ export default function Booking() {
                             updatePassenger(index, e)
                           }
                           max={new Date().toISOString().slice(0, 10)}
-                          disabled={Array.isArray(flight.passenger_ages) && flight.passenger_ages.length === passengerCount}
                           required
                         />
-                        {Array.isArray(flight.passenger_ages) && flight.passenger_ages.length === passengerCount && (
-                          <small>Ngày sinh đã được dùng để xác định nhóm hành khách khi tìm Offer. Muốn thay đổi, hãy quay lại tìm chuyến bay.</small>
-                        )}
                       </label>
 
                       <label className="booking-field">
