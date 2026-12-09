@@ -844,8 +844,29 @@ class UserBookingActionController extends Controller
             preg_replace('/[^A-Za-z0-9_-]/', '', (string) $booking->MaDatCho) .
             '.pdf';
 
-        return Pdf::loadHTML($html)
-            ->setPaper('a4', 'portrait')
-            ->download($filename);
+        try {
+    $pdf = Pdf::loadHTML($html)
+        ->setPaper('a4', 'portrait');
+
+    $pdfContent = $pdf->output();
+
+    return response($pdfContent, 200, [
+        'Content-Type' => 'application/pdf',
+        'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+        'Content-Length' => (string) strlen($pdfContent),
+        'Cache-Control' => 'private, no-store, max-age=0',
+        'X-Content-Type-Options' => 'nosniff',
+    ]);
+} catch (Throwable $e) {
+    Log::error('DVMB PDF ticket generation failed', [
+        'booking_id' => $bookingId,
+        'message' => $e->getMessage(),
+    ]);
+
+    return response()->json([
+        'success' => false,
+        'message' => 'Không thể tạo file PDF vé điện tử.',
+    ], 500);
+}
     }
 }
