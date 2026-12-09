@@ -123,7 +123,7 @@ class DuffelFlightController extends Controller
 
     /**
      * Snapshot token được ký tại thời điểm tìm kiếm.
-     * Hạn token là 15 phút độc lập với expires_at của Offer:
+     * Hạn token là 60 phút độc lập với expires_at của Offer:
      * Offer có thể hết hạn trong khi snapshot vẫn còn hạn để tạo yêu cầu nội bộ.
      * Snapshot không xác nhận chỗ, giá hiện tại hoặc việc giữ chỗ với hãng.
      */

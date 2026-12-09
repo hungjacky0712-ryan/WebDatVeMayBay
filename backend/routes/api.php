@@ -156,13 +156,6 @@ Route::middleware('auth:sanctum')->group(function () {
             SepayPaymentController::class,
             'show',
         ])->whereNumber('id');
-        // Tải vé điện tử PDF của đơn đặt vé
-Route::get('/bookings/{bookingId}/ticket', [
-    UserBookingActionController::class,
-    'downloadTicket',
-])->whereNumber('bookingId');
-
-
         // Lịch sử đặt vé
         Route::get('/bookings', [
             UserBookingController::class,

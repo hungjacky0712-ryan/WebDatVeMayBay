@@ -857,25 +857,37 @@ class DuffelTicketIssuanceController extends Controller
 
             if (!$paymentResponse->successful()) {
                 $status = $paymentResponse->status();
+                $paymentErrors = $paymentResponse->json('errors');
+                $paymentMeta = $paymentResponse->json('meta');
+                $paymentRequestId = data_get($paymentMeta, 'request_id');
 
-                // 5xx có thể đã tạo payment ở phía Duffel.
+                // 5xx có thể đã tạo payment ở phía Duffel. Lưu request_id để đối soát;
+                // tuyệt đối không tự gửi lại POST /air/payments trong trường hợp chưa rõ kết quả.
                 $uncertain = $status >= 500;
+
+                // Ghi log trước khi cập nhật DB để vẫn giữ request_id nếu DB gặp lỗi.
+                Log::warning('Duffel ticket payment failed', [
+                    'booking_id' => $id,
+                    'order_id' => $booking->MaOrderDuffel,
+                    'status' => $status,
+                    'request_id' => $paymentRequestId,
+                    'meta' => $paymentMeta,
+                    'errors' => $paymentErrors,
+                ]);
 
                 $this->updateIssuanceState(
                     $id,
                     $uncertain ? 'payment_unknown' : 'failed',
                     [
                         'duffel_http_status' => $status,
-                        'duffel_errors' => $paymentResponse->json('errors'),
+                        'duffel_request_id' => $paymentRequestId,
+                        'duffel_meta' => $paymentMeta,
+                        'duffel_errors' => $paymentErrors,
+                        'error_message' => $uncertain
+                            ? 'Duffel trả lỗi 5xx sau khi gửi yêu cầu thanh toán; cần đối soát trước khi thử lại.'
+                            : 'Duffel từ chối yêu cầu thanh toán.',
                     ]
                 );
-
-                Log::warning('Duffel ticket payment failed', [
-                    'booking_id' => $id,
-                    'order_id' => $booking->MaOrderDuffel,
-                    'status' => $status,
-                    'errors' => $paymentResponse->json('errors'),
-                ]);
 
                 return response()->json([
                     'success' => false,
@@ -883,6 +895,7 @@ class DuffelTicketIssuanceController extends Controller
                         ? 'Duffel trả lỗi máy chủ sau khi nhận yêu cầu. Đã khóa gửi lại thanh toán để tránh trừ tiền hai lần; cần đối soát.'
                         : 'Duffel từ chối thanh toán. Vui lòng kiểm tra số dư và lỗi trả về trước khi thử lại.',
                     'duffel_status' => $status,
+                    'duffel_request_id' => $paymentRequestId,
                 ], $uncertain ? 502 : 422);
             }
 
