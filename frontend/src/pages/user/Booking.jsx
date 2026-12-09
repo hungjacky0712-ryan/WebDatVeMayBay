@@ -1,4 +1,4 @@
-import { useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import "./Booking.css";
 
@@ -43,6 +43,40 @@ const readSavedFlightSearch = () => {
     return {};
   }
 };
+
+// Chuyển các kiểu errors khác nhau từ Laravel/Duffel thành chuỗi dễ đọc.
+const extractErrorMessages = (errors) => {
+  if (typeof errors === "string") {
+    return errors.trim();
+  }
+
+  const items = Array.isArray(errors)
+    ? errors
+    : errors && typeof errors === "object"
+      ? Object.values(errors).flat(Infinity)
+      : [];
+
+  return items
+    .map((item) => {
+      if (typeof item === "string") {
+        return item.trim();
+      }
+
+      if (item && typeof item === "object") {
+        return [item.title, item.message, item.detail]
+          .filter(
+            (value) =>
+              typeof value === "string" && value.trim() !== ""
+          )
+          .join(": ");
+      }
+
+      return "";
+    })
+    .filter(Boolean)
+    .join(" ");
+};
+
 export default function Booking() {
   const location = useLocation();
   const navigate = useNavigate();
@@ -51,10 +85,43 @@ export default function Booking() {
   const routeSearch = location.state?.search || {};
   const storedSearch = readSavedFlightSearch();
 
-  const search =
-    routeSearch.from && routeSearch.to && routeSearch.departure
-      ? routeSearch
-      : { ...storedSearch, ...routeSearch };
+  const validRouteSearch = Object.fromEntries(
+    Object.entries(routeSearch).filter(
+      ([, value]) => value !== undefined && value !== null && value !== ""
+    )
+  );
+
+  const search = {
+    ...storedSearch,
+    ...validRouteSearch,
+  };
+
+  // Luu lai hanh trinh de khoi phuc neu Offer het han.
+  useEffect(() => {
+    if (!search.from || !search.to || !search.departure) {
+      return;
+    }
+
+    try {
+      sessionStorage.setItem(
+        "dvmb_flight_search",
+        JSON.stringify({
+          savedAt: Date.now(),
+          search,
+        })
+      );
+    } catch {
+      // Khong lam gian doan luong dat ve neu sessionStorage loi.
+    }
+  }, [
+    search.from,
+    search.to,
+    search.departure,
+    search.returnDate,
+    search.passengers,
+    search.cabinClass,
+    search.departureTime,
+  ]);
 
   const passengerCount = Math.min(
     9,
@@ -86,6 +153,7 @@ export default function Booking() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [confirmedDuffelNames, setConfirmedDuffelNames] = useState(false);
+  const submittingRef = useRef(false);
 
   function updatePassenger(index, e) {
     const { name, value } = e.target;
@@ -111,6 +179,12 @@ export default function Booking() {
 
   async function submitBooking(e) {
     e.preventDefault();
+
+    // useRef khoa dong bo, tranh gui hai POST truoc khi React cap nhat state.
+    if (submittingRef.current) {
+      return;
+    }
+
     setError("");
 
     if (!flight?.offer_id) {
@@ -219,6 +293,8 @@ export default function Booking() {
       return;
     }
 
+    // Dat khoa ngay truoc request; lan submit tiep theo se bi chan.
+    submittingRef.current = true;
     setLoading(true);
 
     try {
@@ -231,13 +307,9 @@ export default function Booking() {
         },
         body: JSON.stringify({
           offer_id: flight.offer_id,
-
           passengers: normalizedPassengers,
-
           passenger_count: passengerCount,
-
           confirm_duffel_names: true,
-
           contact: {
             EmailLienHe: email,
             SDTLienHe: phone,
@@ -247,8 +319,7 @@ export default function Booking() {
 
       const result = await response.json().catch(() => ({}));
 
-      // Token hết hạn hoặc không còn hợp lệ: xóa phiên cũ và đăng nhập lại.
-      // Backend hiện tại có thể trả 401 hoặc 422 kèm message Unauthenticated.
+      // Token het han hoac khong con hop le: xoa phien cu va dang nhap lai.
       const authenticationFailed =
         response.status === 401 ||
         String(result.message || "").trim().toLowerCase() ===
@@ -265,6 +336,8 @@ export default function Booking() {
         return;
       }
 
+      // Offer het han/khong con kha dung: quay lai tim chuyen moi,
+      // dong thoi giu lai thong tin hanh khach va lien he.
       if (
         result.error_code === "OFFER_NO_LONGER_AVAILABLE" ||
         result.retry_search === true
@@ -293,9 +366,7 @@ export default function Booking() {
         !result.success ||
         !result.data?.MaDatVe
       ) {
-        const validationMessage = result.errors
-          ? Object.values(result.errors).flat().join(" ")
-          : "";
+        const validationMessage = extractErrorMessages(result.errors);
 
         throw new Error(
           validationMessage ||
@@ -315,6 +386,7 @@ export default function Booking() {
         err.message || "Có lỗi xảy ra khi đặt chỗ."
       );
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   }
@@ -649,6 +721,7 @@ export default function Booking() {
                   </span>
                 </label>
               </section>
+
               <section className="booking-section booking-contact">
                 <div className="booking-section-heading">
                   <div>

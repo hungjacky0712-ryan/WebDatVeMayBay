@@ -805,13 +805,63 @@ class UserBookingController extends Controller
                     ),
                 ]);
 
-                if ($orderResponse->status() === 422) {
-                    return response()->json([
-                        'success' => false,
-                        'message' => 'Duffel từ chối dữ liệu tạo đơn. Vui lòng kiểm tra thông tin họ tên và hành khách.',
-                        'errors' => $duffelErrors,
-                    ], 422);
-                }
+               if ($orderResponse->status() === 422) {
+    $offerNoLongerAvailable = collect($duffelErrors)->contains(
+        function ($error) {
+            return is_array($error) &&
+                (
+                    ($error['code'] ?? null) ===
+                        'offer_no_longer_available' ||
+                    ($error['title'] ?? null) ===
+                        'Requested offer is no longer available'
+                );
+        }
+    );
+
+    // Offer hết hạn hoặc không còn khả dụng.
+    if ($offerNoLongerAvailable) {
+        return response()->json([
+            'success' => false,
+            'error_code' => 'OFFER_NO_LONGER_AVAILABLE',
+            'message' =>
+                'Chuyến bay bạn chọn không còn khả dụng. Vui lòng tìm kiếm và chọn chuyến bay khác.',
+            'retry_search' => true,
+        ], 409);
+    }
+
+    // Chuyển lỗi Duffel thành chuỗi để frontend không hiện [object Object].
+    $duffelErrorMessages = collect($duffelErrors)
+        ->map(function ($error) {
+            if (is_string($error)) {
+                return $error;
+            }
+
+            if (!is_array($error)) {
+                return null;
+            }
+
+            $messages = array_filter([
+                $error['title'] ?? null,
+                $error['message'] ?? null,
+            ], function ($value) {
+                return is_string($value) && trim($value) !== '';
+            });
+
+            return $messages
+                ? implode(': ', $messages)
+                : null;
+        })
+        ->filter()
+        ->values()
+        ->all();
+
+    return response()->json([
+        'success' => false,
+        'message' =>
+            'Duffel từ chối yêu cầu tạo đơn. Vui lòng kiểm tra thông tin và thử lại.',
+        'errors' => $duffelErrorMessages,
+    ], 422);
+}
 
                 return response()->json([
                     'success' => false,
