@@ -167,6 +167,11 @@ class DuffelFlightController extends Controller
 
     /**
      * Tìm kiếm tối đa 20 Offer Duffel trong một lần.
+     *
+     * Nếu frontend gửi passenger_ages, mỗi hành khách được gửi sang Duffel
+     * bằng age thay vì type=adult. Đây là cách Duffel khuyến nghị để tránh
+     * sai lệch loại hành khách giữa lúc tìm kiếm và lúc tạo Order.
+     * Nếu passenger_ages không được gửi, vẫn giữ tương thích với các caller cũ.
      */
     public function search(Request $request)
     {
@@ -176,6 +181,8 @@ class DuffelFlightController extends Controller
             'departure' => 'required|date_format:Y-m-d|after_or_equal:today',
             'return_date' => 'nullable|date_format:Y-m-d|after:departure',
             'passengers' => 'nullable|integer|min:1|max:9',
+            'passenger_ages' => 'sometimes|array|min:1|max:9',
+            'passenger_ages.*' => 'required|integer|min:18|max:120',
             'cabin_class' => 'nullable|in:economy,premium_economy,business,first',
         ]);
 
@@ -207,6 +214,17 @@ class DuffelFlightController extends Controller
             $isRoundTrip = !empty($returnDate);
             $passengerCount = (int) $request->input('passengers', 1);
             $cabinClass = $request->input('cabin_class', 'economy');
+            $passengerAges = $request->input('passenger_ages');
+
+            if (
+                is_array($passengerAges) &&
+                count($passengerAges) !== $passengerCount
+            ) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Số tuổi hành khách không khớp với số lượng hành khách.',
+                ], 422);
+            }
 
             // 1. Tạo hành trình.
             $slices = [
@@ -225,21 +243,33 @@ class DuffelFlightController extends Controller
                 ];
             }
 
-            // 2. Payload Duffel.
+            // 2. Tạo passenger payload.
+            // Duffel chỉ cho phép age hoặc type, không gửi đồng thời cả hai.
+            if (is_array($passengerAges)) {
+                $duffelPassengers = array_map(
+                    static fn ($age) => ['age' => (int) $age],
+                    $passengerAges
+                );
+            } else {
+                // Tương thích với các client cũ chưa gửi ngày sinh.
+                $duffelPassengers = array_fill(
+                    0,
+                    $passengerCount,
+                    ['type' => 'adult']
+                );
+            }
+
+            // 3. Payload Duffel.
             $payload = [
                 'data' => [
                     'slices' => $slices,
-                    'passengers' => array_fill(
-                        0,
-                        $passengerCount,
-                        ['type' => 'adult']
-                    ),
+                    'passengers' => $duffelPassengers,
                     'cabin_class' => $cabinClass,
                     'max_connections' => 1,
                 ],
             ];
 
-            // 3. Tạo Offer Request nhưng không nhận toàn bộ Offer trong response.
+            // 4. Tạo Offer Request nhưng không nhận toàn bộ Offer trong response.
             // Danh sách Offer sẽ được lấy riêng bằng API phân trang, giới hạn 20.
             $offerRequestResponse = Http::withToken($token)
                 ->withHeaders([
@@ -285,7 +315,7 @@ class DuffelFlightController extends Controller
                 ], 502);
             }
 
-            // 4. Lấy đúng trang đầu gồm tối đa 20 Offer, sắp xếp giá tăng dần.
+            // 5. Lấy đúng trang đầu gồm tối đa 20 Offer, sắp xếp giá tăng dần.
             // Không gửi cursor after nên không tải các trang tiếp theo.
             $offersResponse = Http::withToken($token)
                 ->withHeaders([
@@ -326,7 +356,7 @@ class DuffelFlightController extends Controller
                 'invalid' => 0,
             ];
 
-            // 5. Xử lý các Offer trong trang đầu (tối đa 20).
+            // 6. Xử lý các Offer trong trang đầu (tối đa 20).
             // Không lọc theo hãng ZZ và không loại Offer chỉ vì không hỗ trợ HOLD.
             foreach ($offers as $offer) {
                 // Không nhận Offer đã hết hạn.
@@ -389,7 +419,7 @@ class DuffelFlightController extends Controller
                     continue;
                 }
 
-                // 6. Quy đổi giá đúng một lần.
+                // 7. Quy đổi giá đúng một lần.
                 $conversion = $this->convertOfferPrice(
                     $originalAmount,
                     $originalCurrency
@@ -412,7 +442,7 @@ class DuffelFlightController extends Controller
                     'payment_requirements.requires_instant_payment'
                 );
 
-                // 7. Dữ liệu trả về cho frontend.
+                // 8. Dữ liệu trả về cho frontend.
                 $flight = [
                     'MaChuyenBay' => $offerId,
                     'offer_id' => $offerId,
@@ -477,7 +507,7 @@ class DuffelFlightController extends Controller
                 $flights[] = $flight;
             }
 
-            // 8. Log.
+            // 9. Log.
             Log::info('Duffel flight search completed', [
                 'from' => $from,
                 'to' => $to,
@@ -486,6 +516,7 @@ class DuffelFlightController extends Controller
                 'is_round_trip' => $isRoundTrip,
                 'cabin_class' => $cabinClass,
                 'passenger_count' => $passengerCount,
+                'passenger_age_mode' => is_array($passengerAges) ? 'age' : 'adult_type',
                 'offer_request_id' => $offerRequestId,
                 'offer_limit' => self::MAX_OFFERS_PER_SEARCH,
                 'offer_count' => count($offers),
@@ -495,7 +526,7 @@ class DuffelFlightController extends Controller
                 'skipped' => $skipped,
             ]);
 
-            // 9. Trả kết quả.
+            // 10. Trả kết quả.
             return response()->json([
                 'success' => true,
                 'message' => 'Tìm chuyến bay thành công.',

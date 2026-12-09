@@ -44,6 +44,54 @@ const getIATACode = (value) => {
   return match ? match[1].toUpperCase() : text.toUpperCase();
 };
 
+// Tính tuổi tại ngày khởi hành (không dùng tuổi tại ngày tìm kiếm).
+const getAgeAtDeparture = (birthDate, departureDate) => {
+  if (!birthDate || !departureDate) return null;
+
+  const birthParts = String(birthDate).split("-").map(Number);
+  const departureParts = String(departureDate).split("-").map(Number);
+
+  if (
+    birthParts.length !== 3 ||
+    departureParts.length !== 3 ||
+    [...birthParts, ...departureParts].some((part) => !Number.isInteger(part))
+  ) {
+    return null;
+  }
+
+  const [birthYear, birthMonth, birthDay] = birthParts;
+  const [departureYear, departureMonth, departureDay] = departureParts;
+
+  const birthCheck = new Date(
+    Date.UTC(birthYear, birthMonth - 1, birthDay)
+  );
+  const departureCheck = new Date(
+    Date.UTC(departureYear, departureMonth - 1, departureDay)
+  );
+
+  if (
+    birthCheck.getUTCFullYear() !== birthYear ||
+    birthCheck.getUTCMonth() !== birthMonth - 1 ||
+    birthCheck.getUTCDate() !== birthDay ||
+    departureCheck.getUTCFullYear() !== departureYear ||
+    departureCheck.getUTCMonth() !== departureMonth - 1 ||
+    departureCheck.getUTCDate() !== departureDay
+  ) {
+    return null;
+  }
+
+  let age = departureYear - birthYear;
+
+  if (
+    departureMonth < birthMonth ||
+    (departureMonth === birthMonth && departureDay < birthDay)
+  ) {
+    age -= 1;
+  }
+
+  return age >= 0 ? age : null;
+};
+
 // Lấy giá thấp nhất trong các Fare của một Offer
 const getPrice = (flight) => {
   const fares = Array.isArray(flight.GiaVe) ? flight.GiaVe : [];
@@ -186,17 +234,36 @@ const saveSavedFlightSearch = (search) => {
     // Không làm gián đoạn tìm kiếm nếu trình duyệt không cho lưu session.
   }
 };
+
 function FlightResults() {
   const location = useLocation();
   const navigate = useNavigate();
 
-  const routeSearch = location.state || {};
+  const locationState = location.state || {};
+  const nestedSearch =
+    locationState.search && typeof locationState.search === "object"
+      ? locationState.search
+      : {};
+
+  const routeSearch = {
+    ...nestedSearch,
+    ...locationState,
+  };
+
+  delete routeSearch.search;
+
   const storedSearch = readSavedFlightSearch();
 
-  const search =
-    routeSearch.from && routeSearch.to && routeSearch.departure
-      ? routeSearch
-      : { ...storedSearch, ...routeSearch };
+  const validRouteEntries = Object.fromEntries(
+    Object.entries(routeSearch).filter(
+      ([, value]) => value !== undefined && value !== null && value !== ""
+    )
+  );
+
+  const search = {
+    ...storedSearch,
+    ...validRouteEntries,
+  };
 
   useEffect(() => {
     saveSavedFlightSearch(search);
@@ -242,6 +309,24 @@ function FlightResults() {
     SDTLienHe: search.bookingDraft?.contact?.SDTLienHe || "",
   }));
 
+  // Khi tất cả ngày sinh đã có, tạo khóa tuổi tại ngày khởi hành.
+  // Khóa này làm effect tìm kiếm chạy lại bằng passenger_ages thay vì type=adult.
+  const passengerAges = useMemo(
+    () =>
+      passengers.map((passenger) =>
+        getAgeAtDeparture(passenger.NgaySinh, search.departure)
+      ),
+    [passengers, search.departure]
+  );
+
+  const passengerAgesReady =
+    passengerAges.length === passengerCount &&
+    passengerAges.every((age) => Number.isInteger(age));
+
+  const passengerAgesKey = passengerAgesReady
+    ? passengerAges.join(",")
+    : null;
+
   function updatePassenger(index, e) {
     const { name, value } = e.target;
 
@@ -267,7 +352,8 @@ function FlightResults() {
     setBookingFormError("");
   }
 
-  // Gọi Duffel API
+  // Gọi Duffel API. Khi người dùng nhập đủ ngày sinh, tìm lại bằng tuổi thực tế
+  // tại ngày khởi hành để Offer được tạo đúng nhóm hành khách.
   useEffect(() => {
     let cancelled = false;
 
@@ -280,12 +366,42 @@ function FlightResults() {
         return;
       }
 
+      const requestPassengerAges =
+        passengerAgesKey === null
+          ? null
+          : passengerAgesKey.split(",").map(Number);
+
+      if (
+        requestPassengerAges &&
+        requestPassengerAges.some((age) => age < 18 || age > 120)
+      ) {
+        setFlights([]);
+        setError(
+          "DVMB Air hiện chỉ hỗ trợ hành khách từ đủ 18 tuổi tại ngày khởi hành. Vui lòng kiểm tra ngày sinh."
+        );
+        setLoading(false);
+        return;
+      }
+
       setLoading(true);
       setError("");
       setFlights([]);
       setDisplayCount(INITIAL_DISPLAY);
 
       try {
+        const searchPayload = {
+          from: getIATACode(search.from),
+          to: getIATACode(search.to),
+          departure: search.departure,
+          return_date: search.returnDate || null,
+          passengers: Number(search.passengers || 1),
+          cabin_class: cabinClass,
+        };
+
+        if (requestPassengerAges) {
+          searchPayload.passenger_ages = requestPassengerAges;
+        }
+
         const response = await fetch(
           `${API_BASE_URL}/api/duffel/flights/search`,
           {
@@ -294,14 +410,7 @@ function FlightResults() {
               "Content-Type": "application/json",
               Accept: "application/json",
             },
-            body: JSON.stringify({
-              from: getIATACode(search.from),
-              to: getIATACode(search.to),
-              departure: search.departure,
-              return_date: search.returnDate || null,
-              passengers: Number(search.passengers || 1),
-              cabin_class: cabinClass,
-            }),
+            body: JSON.stringify(searchPayload),
           }
         );
 
@@ -367,6 +476,7 @@ function FlightResults() {
     search.returnDate,
     search.passengers,
     cabinClass,
+    passengerAgesKey,
   ]);
 
   // Định dạng giờ
@@ -619,12 +729,12 @@ function FlightResults() {
         selectedFare: fare,
         offerId: flight.offer_id,
         bookingDraft: {
-            passengers: normalizedPassengers,
-            contact: {
-              EmailLienHe: email,
-              SDTLienHe: phone,
-            },
+          passengers: normalizedPassengers,
+          contact: {
+            EmailLienHe: email,
+            SDTLienHe: phone,
           },
+        },
       },
     });
   };
