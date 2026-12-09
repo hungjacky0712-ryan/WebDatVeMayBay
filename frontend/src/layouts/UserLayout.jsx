@@ -2,6 +2,10 @@ import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useState, useMemo } from "react";
 import "./UserLayout.css";
 
+const API = (
+  import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000"
+).replace(/\/$/, "");
+
 const menuItems = [
   {
     path: "/user/dashboard",
@@ -66,10 +70,27 @@ export default function UserLayout() {
   const avatarText =
     customerName.trim().charAt(0).toUpperCase() || "U";
 
-  const handleLogout = () => {
-    sessionStorage.removeItem("customer_token");
-    sessionStorage.removeItem("customer_user");
-    navigate("/login", { replace: true });
+  const handleLogout = async () => {
+    const token = sessionStorage.getItem("customer_token");
+
+    try {
+      if (token) {
+        await fetch(`${API}/api/logout`, {
+          method: "POST",
+          headers: {
+            Accept: "application/json",
+            Authorization: `Bearer ${token}`,
+          },
+        });
+      }
+    } catch (error) {
+      // Vẫn xóa phiên cục bộ nếu máy chủ tạm thời không phản hồi.
+      console.error("CUSTOMER LOGOUT ERROR:", error);
+    } finally {
+      sessionStorage.removeItem("customer_token");
+      sessionStorage.removeItem("customer_user");
+      navigate("/login", { replace: true });
+    }
   };
 
   return (

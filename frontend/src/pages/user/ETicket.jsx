@@ -1,4 +1,4 @@
-﻿import { useEffect, useState } from "react";
+import { useEffect, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import "./ETicket.css";
 
@@ -14,7 +14,10 @@ export default function ETicket() {
   useEffect(() => {
     const token = sessionStorage.getItem("customer_token");
     if (!token) {
-      setError("Vui lòng đăng nhập để xem vé điện tử.");
+      navigate("/login", {
+        replace: true,
+        state: { from: `${location.pathname}${location.search}` },
+      });
       setLoading(false);
       return;
     }
@@ -23,13 +26,25 @@ export default function ETicket() {
       headers: { Accept: "application/json", Authorization: `Bearer ${token}` }
     })
       .then(async response => {
-        const result = await response.json();
-        if (!response.ok || !result.success) throw new Error(result.message || "Không tải được vé điện tử.");
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok || !result.success) {
+          const requestError = new Error(result.message || "Không tải được vé điện tử.");
+          requestError.status = response.status;
+          throw requestError;
+        }
         setTickets(result.data || []);
       })
-      .catch(err => setError(err.message))
+      .catch(err => {
+        if (err.status === 401 || String(err.message || "").trim().toLowerCase() === "unauthenticated.") {
+          sessionStorage.removeItem("customer_token");
+          sessionStorage.removeItem("customer_user");
+          navigate("/login", { replace: true, state: { from: `${location.pathname}${location.search}` } });
+          return;
+        }
+        setError(err.message || "Không tải được vé điện tử.");
+      })
       .finally(() => setLoading(false));
-  }, []);
+  }, [location.pathname, location.search, navigate]);
 
   return (
     <main className="user-eticket">

@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import "./Booking.css";
 
@@ -17,6 +17,18 @@ const createPassenger = () => ({
 
 const normalizeName = (value) =>
   value.trim().replace(/\s+/g, " ");
+
+const getAgeAtDeparture = (birthDate, departureDate) => {
+  if (!birthDate || !departureDate) return null;
+  const [birthYear, birthMonth, birthDay] = birthDate.split("-").map(Number);
+  const [departureYear, departureMonth, departureDay] = departureDate.split("-").map(Number);
+  if ([birthYear, birthMonth, birthDay, departureYear, departureMonth, departureDay].some((value) => !Number.isInteger(value))) {
+    return null;
+  }
+  let age = departureYear - birthYear;
+  if (departureMonth < birthMonth || (departureMonth === birthMonth && departureDay < birthDay)) age -= 1;
+  return age >= 0 ? age : null;
+};
 
 const toDuffelName = (value) =>
   normalizeName(
@@ -245,6 +257,21 @@ export default function Booking() {
       return;
     }
 
+    // Offer phải được đặt với đúng nhóm tuổi đã dùng lúc tìm kiếm.
+    if (Array.isArray(flight.passenger_ages)) {
+      const currentAges = normalizedPassengers.map((passenger) =>
+        getAgeAtDeparture(passenger.NgaySinh, search.departure)
+      );
+      const samePassengerAges =
+        currentAges.length === flight.passenger_ages.length &&
+        currentAges.every((age, index) => age === Number(flight.passenger_ages[index]));
+
+      if (!samePassengerAges) {
+        setError("Ngày sinh đã thay đổi so với thông tin dùng để tìm Offer. Vui lòng tìm kiếm lại chuyến bay.");
+        return;
+      }
+    }
+
     const invalidNameIndex = normalizedPassengers.findIndex(
       (passenger) =>
         passenger.FamilyName.length > 20 ||
@@ -342,7 +369,7 @@ export default function Booking() {
         result.error_code === "OFFER_NO_LONGER_AVAILABLE" ||
         result.retry_search === true
       ) {
-        navigate("/flights", {
+        navigate("/user/flight-results", {
           replace: true,
           state: {
             ...search,
@@ -375,7 +402,7 @@ export default function Booking() {
         );
       }
 
-      navigate("/user/payment", {
+      navigate(`/user/payment?bookingId=${encodeURIComponent(result.data.MaDatVe)}`, {
         replace: true,
         state: {
           booking: result.data,
@@ -617,8 +644,12 @@ export default function Booking() {
                             updatePassenger(index, e)
                           }
                           max={new Date().toISOString().slice(0, 10)}
+                          disabled={Array.isArray(flight.passenger_ages) && flight.passenger_ages.length === passengerCount}
                           required
                         />
+                        {Array.isArray(flight.passenger_ages) && flight.passenger_ages.length === passengerCount && (
+                          <small>Ngày sinh đã được dùng để xác định nhóm hành khách khi tìm Offer. Muốn thay đổi, hãy quay lại tìm chuyến bay.</small>
+                        )}
                       </label>
 
                       <label className="booking-field">

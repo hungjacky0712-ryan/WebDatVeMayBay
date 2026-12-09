@@ -1,18 +1,21 @@
-﻿import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useMemo, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import "./FlightSearch.css";
 
-const API = (
-  import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000"
-).replace(/\/$/, "");
-
-// Giá trị gửi backend là mã IATA; người dùng chỉ cần chọn tên sân bay.
 const AIRPORTS = [
   { code: "SGN", label: "TP. Hồ Chí Minh – Tân Sơn Nhất (SGN)" },
   { code: "HAN", label: "Hà Nội – Nội Bài (HAN)" },
   { code: "DAD", label: "Đà Nẵng – Đà Nẵng (DAD)" },
   { code: "PQC", label: "Phú Quốc – Phú Quốc (PQC)" },
   { code: "CXR", label: "Nha Trang – Cam Ranh (CXR)" },
+];
+
+const TIME_OPTIONS = [
+  { value: "any", label: "Tất cả khung giờ" },
+  { value: "early_morning", label: "Sáng sớm (00:00–06:00)" },
+  { value: "morning", label: "Buổi sáng (06:00–12:00)" },
+  { value: "afternoon", label: "Buổi chiều (12:00–18:00)" },
+  { value: "evening", label: "Buổi tối (18:00–24:00)" },
 ];
 
 function localDateValue(date = new Date()) {
@@ -29,172 +32,126 @@ function addDays(dateValue, days) {
   return localDateValue(date);
 }
 
+function readSavedSearch() {
+  try {
+    const saved = JSON.parse(sessionStorage.getItem("dvmb_flight_search") || "null");
+    if (!saved?.search || Date.now() - Number(saved.savedAt) > 7200000) return {};
+    return saved.search;
+  } catch {
+    return {};
+  }
+}
+
 export default function FlightSearch() {
   const navigate = useNavigate();
+  const location = useLocation();
   const today = localDateValue();
+  const savedSearch = useMemo(() => readSavedSearch(), []);
+  const routeSearch = location.state?.search || location.state || {};
 
-  const [form, setForm] = useState({
-    from: "SGN",
-    to: "HAN",
-    departure: "",
-    return_date: "",
-    passengers: 1,
-    cabin_class: "economy",
-    trip_type: "round",
+  const [form, setForm] = useState(() => {
+    const initial = { ...savedSearch, ...routeSearch };
+    const returnDate = initial.returnDate || initial.return_date || "";
+    return {
+      from: initial.from || "SGN",
+      to: initial.to || "HAN",
+      departure: initial.departure || "",
+      returnDate,
+      trip: initial.trip || "round",
+      passengers: Number(initial.passengers || 1),
+      cabinClass: initial.cabinClass || initial.cabin_class || "economy",
+      departureTime: initial.departureTime || "any",
+    };
   });
-
-  const [flights, setFlights] = useState([]);
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
 
-  function change(e) {
-    const { name, value } = e.target;
-
-    if (name === "passengers") {
-      const number = value === "" ? "" : Number(value);
-      if (number !== "" && (!Number.isInteger(number) || number < 1 || number > 9)) {
-        return;
+  function change(event) {
+    const { name, value } = event.target;
+    setForm((previous) => {
+      const next = { ...previous, [name]: value };
+      if (name === "departure" && next.returnDate && next.returnDate <= value) {
+        next.returnDate = "";
       }
-      setForm((prev) => ({ ...prev, passengers: number }));
-      return;
-    }
-
-    setForm((prev) => {
-      const next = { ...prev, [name]: value };
-
-      // Ngày về phải sau ngày đi. Khi đổi ngày đi làm ngày về không còn hợp lệ,
-      // xóa ngày về để người dùng chọn lại thay vì gửi hành trình sai lên API.
-      if (
-        name === "departure" &&
-        next.return_date &&
-        next.return_date <= value
-      ) {
-        next.return_date = "";
-      }
-
       return next;
     });
+    setError("");
   }
 
-  async function searchFlights(e) {
-    e.preventDefault();
+  function submitSearch(event) {
+    event.preventDefault();
     setError("");
-    setFlights([]);
 
     const passengerCount = Number(form.passengers);
-
-    if (!Number.isInteger(passengerCount) || passengerCount < 1 || passengerCount > 9) {
-      setError("Số hành khách phải từ 1 đến 9 người.");
-      return;
-    }
-
     if (!form.from || !form.to || form.from === form.to) {
       setError("Vui lòng chọn điểm đi và điểm đến khác nhau.");
       return;
     }
-
-    if (!form.departure) {
-      setError("Vui lòng chọn ngày đi.");
+    if (!form.departure || form.departure < today) {
+      setError("Vui lòng chọn ngày khởi hành hợp lệ.");
+      return;
+    }
+    if (!Number.isInteger(passengerCount) || passengerCount < 1 || passengerCount > 9) {
+      setError("Số hành khách phải từ 1 đến 9 người.");
+      return;
+    }
+    if (form.trip === "round" && (!form.returnDate || form.returnDate <= form.departure)) {
+      setError("Ngày về phải sau ngày đi ít nhất một ngày.");
       return;
     }
 
-    if (form.trip_type === "round") {
-      if (!form.return_date) {
-        setError("Vui lòng chọn ngày về.");
-        return;
-      }
-
-      // Backend Laravel đang dùng after:departure nên ngày về phải lớn hơn,
-      // không được trùng ngày đi.
-      if (form.return_date <= form.departure) {
-        setError("Ngày về phải sau ngày đi ít nhất 1 ngày.");
-        return;
-      }
-    }
-
-    setLoading(true);
+    const fromAirport = AIRPORTS.find((airport) => airport.code === form.from);
+    const toAirport = AIRPORTS.find((airport) => airport.code === form.to);
+    const search = {
+      from: form.from,
+      to: form.to,
+      fromLabel: fromAirport?.label || form.from,
+      toLabel: toAirport?.label || form.to,
+      departure: form.departure,
+      returnDate: form.trip === "round" ? form.returnDate : "",
+      passengers: passengerCount,
+      trip: form.trip,
+      cabinClass: form.cabinClass,
+      departureTime: form.departureTime,
+    };
 
     try {
-      const response = await fetch(`${API}/api/duffel/flights/search`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Accept: "application/json",
-        },
-        body: JSON.stringify({
-          from: form.from,
-          to: form.to,
-          departure: form.departure,
-          return_date: form.trip_type === "round" ? form.return_date : null,
-          passengers: passengerCount,
-          cabin_class: form.cabin_class,
-          trip_type: form.trip_type,
-        }),
-      });
-
-      const result = await response.json();
-
-      if (!response.ok || !result.success) {
-        throw new Error(result.message || "Không thể tìm chuyến bay.");
-      }
-
-      setFlights(Array.isArray(result.data) ? result.data : []);
-
-      if (!result.data?.length) {
-        setError("Không tìm thấy chuyến bay phù hợp cho hành trình đã chọn.");
-      }
-    } catch (err) {
-      setError(err.message || "Lỗi kết nối máy chủ.");
-    } finally {
-      setLoading(false);
+      sessionStorage.setItem(
+        "dvmb_flight_search",
+        JSON.stringify({ savedAt: Date.now(), search })
+      );
+    } catch {
+      // Tiếp tục tìm kiếm nếu trình duyệt không cho lưu session.
     }
-  }
 
-  function selectFlight(flight) {
-    navigate("/user/booking", {
-      state: {
-        flight: {
-          ...flight,
-          passengerCount: Number(form.passengers),
-          trip_type: form.trip_type,
-        },
-      },
-    });
+    navigate("/user/flight-results", { state: search });
   }
-
-  const money = (value, currency = "VND") =>
-    new Intl.NumberFormat("vi-VN", {
-      style: "currency",
-      currency,
-    }).format(Number(value || 0));
 
   return (
     <main className="user-flight-search">
       <header className="ufs-heading">
         <span>DVMB AIR / KHÁCH HÀNG</span>
         <h1>Tìm chuyến bay</h1>
-        <p>Tìm kiếm hành trình và giá vé từ hệ thống Duffel.</p>
+        <p>Chọn hành trình trước. Hệ thống sẽ yêu cầu ngày sinh hành khách để tìm Offer đúng nhóm tuổi.</p>
       </header>
 
-      <form className="ufs-form" onSubmit={searchFlights}>
+      <form className="ufs-form" onSubmit={submitSearch}>
         <div className="ufs-trip">
           <label>
             <input
               type="radio"
-              name="trip_type"
+              name="trip"
               value="round"
-              checked={form.trip_type === "round"}
+              checked={form.trip === "round"}
               onChange={change}
             />
             Khứ hồi
           </label>
-
           <label>
             <input
               type="radio"
-              name="trip_type"
+              name="trip"
               value="oneway"
-              checked={form.trip_type === "oneway"}
+              checked={form.trip === "oneway"}
               onChange={change}
             />
             Một chiều
@@ -205,61 +162,40 @@ export default function FlightSearch() {
           <label>
             Điểm đi
             <select name="from" value={form.from} onChange={change} required>
-              <option value="">Chọn sân bay đi</option>
               {AIRPORTS.map((airport) => (
-                <option
-                  key={airport.code}
-                  value={airport.code}
-                  disabled={airport.code === form.to}
-                >
+                <option key={airport.code} value={airport.code} disabled={airport.code === form.to}>
                   {airport.label}
                 </option>
               ))}
             </select>
           </label>
-
           <label>
             Điểm đến
             <select name="to" value={form.to} onChange={change} required>
-              <option value="">Chọn sân bay đến</option>
               {AIRPORTS.map((airport) => (
-                <option
-                  key={airport.code}
-                  value={airport.code}
-                  disabled={airport.code === form.from}
-                >
+                <option key={airport.code} value={airport.code} disabled={airport.code === form.from}>
                   {airport.label}
                 </option>
               ))}
             </select>
           </label>
-
           <label>
             Ngày đi
-            <input
-              type="date"
-              name="departure"
-              value={form.departure}
-              onChange={change}
-              min={today}
-              required
-            />
+            <input type="date" name="departure" value={form.departure} onChange={change} min={today} required />
           </label>
-
-          {form.trip_type === "round" && (
+          {form.trip === "round" && (
             <label>
               Ngày về
               <input
                 type="date"
-                name="return_date"
-                value={form.return_date}
+                name="returnDate"
+                value={form.returnDate}
                 onChange={change}
                 min={form.departure ? addDays(form.departure, 1) : addDays(today, 1)}
                 required
               />
             </label>
           )}
-
           <label>
             Số hành khách (tối đa 9)
             <input
@@ -273,57 +209,28 @@ export default function FlightSearch() {
               required
             />
           </label>
-
           <label>
             Hạng vé
-            <select
-              name="cabin_class"
-              value={form.cabin_class}
-              onChange={change}
-            >
+            <select name="cabinClass" value={form.cabinClass} onChange={change}>
               <option value="economy">Phổ thông</option>
               <option value="premium_economy">Phổ thông đặc biệt</option>
               <option value="business">Thương gia</option>
               <option value="first">Hạng nhất</option>
             </select>
           </label>
+          <label>
+            Khung giờ khởi hành
+            <select name="departureTime" value={form.departureTime} onChange={change}>
+              {TIME_OPTIONS.map((option) => (
+                <option key={option.value} value={option.value}>{option.label}</option>
+              ))}
+            </select>
+          </label>
         </div>
 
-        <button className="ufs-submit" disabled={loading}>
-          {loading ? "Đang tìm chuyến..." : "Tìm chuyến bay"}
-        </button>
+        {error && <p className="ufs-message" role="alert">{error}</p>}
+        <button className="ufs-submit" type="submit">Tiếp tục nhập hành khách</button>
       </form>
-
-      {error && <p className="ufs-message">{error}</p>}
-
-      <section className="ufs-results">
-        <h2>Kết quả tìm kiếm</h2>
-
-        {flights.map((flight, index) => (
-          <article className="ufs-flight" key={flight.offer_id || index}>
-            <div>
-              <strong>{flight.TenHang || "Hãng hàng không"}</strong>
-              <p>{flight.SoHieuChuyenBay || "Chuyến bay Duffel"}</p>
-            </div>
-
-            <div className="ufs-route">
-              <strong>{flight.IATADi || form.from}</strong>
-              <span>→</span>
-              <strong>{flight.IATADen || form.to}</strong>
-            </div>
-
-            <div>
-              <strong>{money(flight.TongGia, flight.TienTe || "VND")}</strong>
-              <p>{flight.CabinClass || form.cabin_class}</p>
-              <p>{Number(form.passengers)} hành khách</p>
-            </div>
-
-            <button type="button" onClick={() => selectFlight(flight)}>
-              Chọn chuyến
-            </button>
-          </article>
-        ))}
-      </section>
     </main>
   );
 }

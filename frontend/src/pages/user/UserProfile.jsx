@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import "./UserProfile.css";
 
 const API_BASE = (
@@ -6,6 +7,8 @@ const API_BASE = (
 ).replace(/\/$/, "");
 
 export default function UserProfile() {
+  const navigate = useNavigate();
+  const location = useLocation();
   const [profile, setProfile] = useState({
     HoTen: "",
     Email: "",
@@ -32,7 +35,9 @@ export default function UserProfile() {
         const result = await response.json();
 
         if (!response.ok || !result.success) {
-          throw new Error(result.message || "Không thể tải hồ sơ.");
+          const requestError = new Error(result.message || "Không thể tải hồ sơ.");
+          requestError.status = response.status;
+          throw requestError;
         }
 
         setProfile({
@@ -46,6 +51,12 @@ export default function UserProfile() {
           JSON.stringify(result.data)
         );
       } catch (err) {
+        if (err.status === 401 || String(err.message || "").trim().toLowerCase() === "unauthenticated.") {
+          sessionStorage.removeItem("customer_token");
+          sessionStorage.removeItem("customer_user");
+          navigate("/login", { replace: true, state: { from: `${location.pathname}${location.search}` } });
+          return;
+        }
         setError(err.message);
       } finally {
         setLoading(false);
@@ -55,10 +66,13 @@ export default function UserProfile() {
     if (token) {
       loadProfile();
     } else {
-      setError("Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại.");
+      navigate("/login", {
+        replace: true,
+        state: { from: `${location.pathname}${location.search}` },
+      });
       setLoading(false);
     }
-  }, [token]);
+  }, [token, navigate, location.pathname, location.search]);
 
   const handleChange = (event) => {
     const { name, value } = event.target;
@@ -99,6 +113,12 @@ export default function UserProfile() {
       const result = await response.json();
 
       if (!response.ok || !result.success) {
+        if (response.status === 401 || String(result.message || "").trim().toLowerCase() === "unauthenticated.") {
+          sessionStorage.removeItem("customer_token");
+          sessionStorage.removeItem("customer_user");
+          navigate("/login", { replace: true, state: { from: `${location.pathname}${location.search}` } });
+          return;
+        }
         const validationMessage = result.errors
           ? Object.values(result.errors).flat().join(" ")
           : result.message;

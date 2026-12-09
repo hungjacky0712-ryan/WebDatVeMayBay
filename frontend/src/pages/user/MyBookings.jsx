@@ -1,5 +1,5 @@
-import { useEffect, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { useCallback, useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
 import "./MyBookings.css";
 
 const API = (
@@ -40,9 +40,11 @@ const requestJson = async (path, options = {}) => {
   const result = await response.json().catch(() => ({}));
 
   if (!response.ok || result.success === false) {
-    throw new Error(
+    const error = new Error(
       result.message || `Yêu cầu thất bại (HTTP ${response.status}).`
     );
+    error.status = response.status;
+    throw error;
   }
 
   return result;
@@ -79,6 +81,24 @@ const bookingStatusLabel = (item) => {
 
 export default function MyBookings() {
   const navigate = useNavigate();
+  const location = useLocation();
+
+  const handleAuthenticationError = useCallback((error) => {
+    if (
+      error?.status !== 401 &&
+      String(error?.message || "").trim().toLowerCase() !== "unauthenticated."
+    ) {
+      return false;
+    }
+
+    sessionStorage.removeItem("customer_token");
+    sessionStorage.removeItem("customer_user");
+    navigate("/login", {
+      replace: true,
+      state: { from: `${location.pathname}${location.search}` },
+    });
+    return true;
+  }, [navigate, location.pathname, location.search]);
 
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -96,7 +116,10 @@ export default function MyBookings() {
     const token = getToken();
 
     if (!token) {
-      setError("Vui lòng đăng nhập để xem lịch sử đặt vé.");
+      navigate("/login", {
+        replace: true,
+        state: { from: `${location.pathname}${location.search}` },
+      });
       setLoading(false);
       return undefined;
     }
@@ -121,9 +144,11 @@ export default function MyBookings() {
         const result = await response.json();
 
         if (!response.ok || !result.success) {
-          throw new Error(
+          const requestError = new Error(
             result.message || "Không tải được lịch sử đặt vé."
           );
+          requestError.status = response.status;
+          throw requestError;
         }
 
         if (!cancelled) {
@@ -131,7 +156,7 @@ export default function MyBookings() {
           setError("");
         }
       } catch (err) {
-        if (!cancelled) {
+        if (!cancelled && !handleAuthenticationError(err)) {
           setError(err.message || "Không tải được lịch sử đặt vé.");
         }
       } finally {
@@ -153,7 +178,7 @@ export default function MyBookings() {
       cancelled = true;
       window.clearInterval(timer);
     };
-  }, [reloadKey]);
+  }, [reloadKey, handleAuthenticationError, navigate, location.pathname, location.search]);
 
   const refreshBookings = () => {
     setReloadKey((value) => value + 1);
@@ -188,7 +213,9 @@ export default function MyBookings() {
 
       refreshBookings();
     } catch (err) {
-      setError(err.message || "Không thể tạo báo giá hủy.");
+      if (!handleAuthenticationError(err)) {
+        setError(err.message || "Không thể tạo báo giá hủy.");
+      }
     } finally {
       setBusyAction("");
     }
@@ -233,7 +260,9 @@ export default function MyBookings() {
 
       refreshBookings();
     } catch (err) {
-      setError(err.message || "Không thể xác nhận hủy đơn.");
+      if (!handleAuthenticationError(err)) {
+        setError(err.message || "Không thể xác nhận hủy đơn.");
+      }
     } finally {
       setBusyAction("");
     }
@@ -270,7 +299,9 @@ export default function MyBookings() {
       setNotice(result.message || "Đã gửi yêu cầu hoàn tiền.");
       refreshBookings();
     } catch (err) {
-      setError(err.message || "Không thể gửi yêu cầu hoàn tiền.");
+      if (!handleAuthenticationError(err)) {
+        setError(err.message || "Không thể gửi yêu cầu hoàn tiền.");
+      }
     } finally {
       setBusyAction("");
     }
@@ -296,10 +327,11 @@ export default function MyBookings() {
 
       if (!response.ok) {
         const result = await response.json().catch(() => ({}));
-
-        throw new Error(
+        const requestError = new Error(
           result.message || `Không thể tải vé (HTTP ${response.status}).`
         );
+        requestError.status = response.status;
+        throw requestError;
       }
 
       const blob = await response.blob();
@@ -322,7 +354,9 @@ export default function MyBookings() {
 
       setNotice("Đã tải vé điện tử PDF.");
     } catch (err) {
-      setError(err.message || "Không thể tải vé điện tử.");
+      if (!handleAuthenticationError(err)) {
+        setError(err.message || "Không thể tải vé điện tử.");
+      }
     } finally {
       setBusyAction("");
     }
@@ -452,7 +486,7 @@ export default function MyBookings() {
                   <button
                     type="button"
                     onClick={() =>
-                      navigate("/user/payment", {
+                      navigate(`/user/payment?bookingId=${encodeURIComponent(item.MaDatVe)}`, {
                         state: { booking: item },
                       })
                     }

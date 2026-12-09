@@ -222,12 +222,27 @@ const saveSavedFlightSearch = (search) => {
     return;
   }
 
+  // Chỉ lưu tiêu chí hành trình. Không lưu CCCD, ngày sinh, email hoặc số điện thoại
+  // trong sessionStorage; bookingDraft chỉ đi theo state của luồng hiện tại.
+  const savedCriteria = {
+    from: search.from,
+    to: search.to,
+    fromLabel: search.fromLabel || search.from,
+    toLabel: search.toLabel || search.to,
+    departure: search.departure,
+    returnDate: search.returnDate || "",
+    passengers: Number(search.passengers || 1),
+    trip: search.trip || (search.returnDate ? "round" : "oneway"),
+    cabinClass: search.cabinClass || "economy",
+    departureTime: search.departureTime || "any",
+  };
+
   try {
     sessionStorage.setItem(
       "dvmb_flight_search",
       JSON.stringify({
         savedAt: Date.now(),
-        search,
+        search: savedCriteria,
       })
     );
   } catch {
@@ -238,6 +253,7 @@ const saveSavedFlightSearch = (search) => {
 function FlightResults() {
   const location = useLocation();
   const navigate = useNavigate();
+  const isUserRoute = location.pathname.startsWith("/user/");
 
   const locationState = location.state || {};
   const nestedSearch =
@@ -275,8 +291,6 @@ function FlightResults() {
     search.passengers,
     search.cabinClass,
     search.departureTime,
-    search.bookingDraft,
-    search.retryNotice,
   ]);
 
   const cabinClass = search.cabinClass || "economy";
@@ -366,10 +380,16 @@ function FlightResults() {
         return;
       }
 
-      const requestPassengerAges =
-        passengerAgesKey === null
-          ? null
-          : passengerAgesKey.split(",").map(Number);
+      // Không tạo Offer mặc định type=adult trước khi biết tuổi thực tế.
+      // Điều này giúp Offer được tìm theo đúng dữ liệu hành khách ngay từ đầu.
+      if (passengerAgesKey === null) {
+        setFlights([]);
+        setError("");
+        setLoading(false);
+        return;
+      }
+
+      const requestPassengerAges = passengerAgesKey.split(",").map(Number);
 
       if (
         requestPassengerAges &&
@@ -717,6 +737,7 @@ function FlightResults() {
       ...flight,
       SelectedFare: fare,
       passengerCount,
+      passenger_ages: [...passengerAges],
       trip_type:
         search.trip_type ||
         (search.returnDate ? "round" : "one_way"),
@@ -748,9 +769,9 @@ function FlightResults() {
       )}
       <button
         className="back-btn"
-        onClick={() => navigate("/")}
+        onClick={() => navigate(isUserRoute ? "/user/flights" : "/")}
       >
-        ← Quay lại trang chủ
+        {isUserRoute ? "← Quay lại tìm kiếm" : "← Quay lại trang chủ"}
       </button>
 
       <div className="results-heading">
@@ -1044,19 +1065,27 @@ function FlightResults() {
         </div>
       )}
 
-      {!loading && !error && sortedFlights.length === 0 && (
+      {!loading && !error && sortedFlights.length === 0 && !passengerAgesReady && (
+        <div className="flight-message">
+          <h3>Nhập ngày sinh để tìm chuyến bay</h3>
+          <p>
+            Offer cần được tìm theo độ tuổi của từng hành khách tại ngày khởi hành.
+            Hãy nhập ngày sinh của tất cả hành khách để hệ thống lấy giá và tình trạng chỗ tương ứng.
+          </p>
+        </div>
+      )}
+
+      {!loading && !error && sortedFlights.length === 0 && passengerAgesReady && (
         <div className="flight-message">
           <h3>Không tìm thấy chuyến bay phù hợp</h3>
-
           <p>
             {flights.length > 0
               ? "Có chuyến bay từ Duffel nhưng không chuyến nào thuộc khung giờ bạn đã chọn. Hãy thử khung giờ khác."
               : "Duffel hiện chưa trả về lựa chọn chuyến bay cho hành trình và hạng vé này. Bạn hãy thử ngày, hạng vé hoặc hành trình khác."}
           </p>
-
           <button
             type="button"
-            onClick={() => navigate("/")}
+            onClick={() => navigate(isUserRoute ? "/user/flights" : "/")}
           >
             Thay đổi tìm kiếm
           </button>

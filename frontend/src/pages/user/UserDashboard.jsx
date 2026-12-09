@@ -11,7 +11,7 @@ const features = [
   {
     icon: "▣",
     title: "Đặt vé máy bay",
-    description: "Nhập thông tin hành khách và quản lý đơn đặt vé.",
+    description: "Hoàn tất thông tin hành khách sau khi chọn chuyến bay.",
     path: "/user/booking",
   },
   {
@@ -30,7 +30,7 @@ const features = [
     icon: "▧",
     title: "Vé điện tử",
     description: "Tra cứu thông tin và xem vé điện tử.",
-    path: "/user/e-ticket",
+    path: "/user/tickets",
   },
   {
     icon: "♙",
@@ -75,7 +75,7 @@ export default function UserDashboard() {
           {features.map((feature) => (
             <article
               className="user-feature-card available"
-              key={feature.path}
+              key={`${feature.path}-${feature.title}`}
             >
               <div className="feature-top">
                 <div className="feature-icon">{feature.icon}</div>

@@ -27,7 +27,9 @@ function dateTime(value) {
 async function readJson(response) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok || data.success === false) {
-    throw new Error(data.message || `Yêu cầu thất bại (HTTP ${response.status}).`);
+    const error = new Error(data.message || `Yêu cầu thất bại (HTTP ${response.status}).`);
+    error.status = response.status;
+    throw error;
   }
   return data;
 }
@@ -58,8 +60,9 @@ export default function SepayPayment() {
     }
 
     if (!bookingId) {
-      setError("Không tìm thấy mã đơn đặt vé. Hãy mở thanh toán từ đơn đặt vé của bạn.");
+      setError("");
       setLoading(false);
+      setRefreshing(false);
       return;
     }
 
@@ -86,6 +89,15 @@ export default function SepayPayment() {
       if (result.data) setPayment(result.data);
       setError("");
     } catch (err) {
+      if (err.status === 401 || String(err.message || "").trim().toLowerCase() === "unauthenticated.") {
+        sessionStorage.removeItem("customer_token");
+        sessionStorage.removeItem("customer_user");
+        navigate("/login", {
+          replace: true,
+          state: { from: `${location.pathname}${location.search}` },
+        });
+        return;
+      }
       setError(err.message || "Không thể tải thông tin thanh toán.");
     } finally {
       setLoading(false);
@@ -135,6 +147,13 @@ export default function SepayPayment() {
 
       {loading && <section className="sepay-card">Đang tạo thông tin thanh toán...</section>}
       {error && <section className="sepay-alert sepay-alert-error" role="alert">{error}</section>}
+      {!loading && !bookingId && (
+        <section className="sepay-card">
+          <h2>Chọn đơn cần thanh toán</h2>
+          <p>Trang thanh toán cần mã đơn đặt vé. Hãy mở thanh toán từ một đơn trong lịch sử đặt vé.</p>
+          <button type="button" onClick={() => navigate("/user/bookings")}>Mở lịch sử đặt vé</button>
+        </section>
+      )}
 
       {!loading && payment && payment.status === "confirmed" && (
         <section className="sepay-card sepay-receipt-card">
