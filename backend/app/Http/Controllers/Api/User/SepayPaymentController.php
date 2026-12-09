@@ -54,6 +54,41 @@ class SepayPaymentController extends Controller
                     throw new RuntimeException('Không tìm thấy đơn đặt vé thuộc tài khoản của bạn.');
                 }
 
+                if ($booking->TrangThai !== 'ChoThanhToan') {
+                    throw new RuntimeException('Đơn đặt vé không còn ở trạng thái chờ thanh toán.');
+                }
+
+                if (($booking->NguonDatVe ?? '') !== 'Duffel') {
+                    throw new RuntimeException('Đơn đặt vé không có nguồn dữ liệu chuyến bay hợp lệ.');
+                }
+
+                // Cho phép thanh toán đơn có Order Duffel thật hoặc bản sao chuyến đã chọn.
+                // Bản sao phải do backend lưu trong DuLieuHanhTrinh; không tin dữ liệu từ URL/frontend.
+                $journeyData = json_decode(
+                    (string) ($booking->DuLieuHanhTrinh ?? ''),
+                    true
+                );
+
+                $hasDuffelOrder = !empty($booking->MaOrderDuffel);
+                $hasSnapshot = is_array($journeyData)
+                    && ($journeyData['LoaiDuLieu'] ?? null) === 'BanSaoChuyenDaChon'
+                    && is_array($journeyData['DuLieuChon'] ?? null)
+                    && !empty($journeyData['DuLieuChon']['offer_id'])
+                    && !empty($journeyData['DuLieuChon']['HanhTrinh']);
+
+                if (!$hasDuffelOrder && !$hasSnapshot) {
+                    throw new RuntimeException('Đơn đặt vé chưa có Order Duffel hoặc bản sao hành trình hợp lệ.');
+                }
+
+                $amount = (float) $booking->TongTien;
+                if ($amount <= 0 || $amount > 9999999999.99) {
+                    throw new RuntimeException('Số tiền thanh toán không hợp lệ.');
+                }
+
+                if (($booking->TienTe ?? 'VND') !== 'VND') {
+                    throw new RuntimeException('Đơn đặt vé chưa được quy đổi sang VND.');
+                }
+
                 $cancellationInProgress = DB::table('booking_cancellations')
                     ->where('booking_id', $booking->MaDatVe)
                     ->whereIn('status', ['quoting', 'quoted', 'confirming', 'confirmed'])
@@ -74,21 +109,13 @@ class SepayPaymentController extends Controller
                 if ($existing && in_array($existing->status, ['detected', 'confirmed'], true)) {
                     return $existing;
                 }
-                if ($existing && $existing->status === 'pending' && strtotime((string) $existing->expires_at) > time()) {
+
+                if (
+                    $existing &&
+                    $existing->status === 'pending' &&
+                    strtotime((string) $existing->expires_at) > time()
+                ) {
                     return $existing;
-                }
-
-                if ($booking->TrangThai !== 'ChoThanhToan') {
-                    throw new RuntimeException('Đơn đặt vé không còn ở trạng thái chờ thanh toán.');
-                }
-
-                if (($booking->NguonDatVe ?? '') !== 'Duffel' || empty($booking->MaOrderDuffel)) {
-                    throw new RuntimeException('Đơn đặt vé chưa có Order Duffel hợp lệ.');
-                }
-
-                $amount = (float) $booking->TongTien;
-                if ($amount <= 0 || $amount > 9999999999.99) {
-                    throw new RuntimeException('Số tiền thanh toán không hợp lệ.');
                 }
 
                 $prefix = strtoupper((string) config('services.sepay.payment_prefix', 'DVMB'));
@@ -120,6 +147,10 @@ class SepayPaymentController extends Controller
                         'MaGiaoDich' => null,
                         'NgayThanhToan' => null,
                     ], 'MaThanhToan');
+                } else {
+                    DB::table('ThanhToan')
+                        ->where('MaThanhToan', $paymentId)
+                        ->update(['SoTien' => $amount]);
                 }
 
                 $expiresAt = now()->addMinutes(max(5, (int) config('services.sepay.payment_expire_minutes', 15)));
