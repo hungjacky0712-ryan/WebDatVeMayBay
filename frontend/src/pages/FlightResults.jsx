@@ -307,6 +307,65 @@ function FlightResults() {
   const [displayCount, setDisplayCount] = useState(INITIAL_DISPLAY);
   const [bookingFormError, setBookingFormError] = useState("");
 
+  const [passengers, setPassengers] = useState(() => {
+    const draft = Array.isArray(search.bookingDraft?.passengers)
+      ? search.bookingDraft.passengers
+      : [];
+
+    return Array.from({ length: passengerCount }, (_, index) => ({
+      ...createPassenger(),
+      ...(draft[index] || {}),
+    }));
+  });
+
+  const [contact, setContact] = useState(() => ({
+    EmailLienHe: search.bookingDraft?.contact?.EmailLienHe || "",
+    SDTLienHe: search.bookingDraft?.contact?.SDTLienHe || "",
+  }));
+
+  // Khi tất cả ngày sinh đã có, tạo khóa tuổi tại ngày khởi hành.
+  // Khóa này làm effect tìm kiếm chạy lại bằng passenger_ages thay vì type=adult.
+  const passengerAges = useMemo(
+    () =>
+      passengers.map((passenger) =>
+        getAgeAtDeparture(passenger.NgaySinh, search.departure)
+      ),
+    [passengers, search.departure]
+  );
+
+  const passengerAgesReady =
+    passengerAges.length === passengerCount &&
+    passengerAges.every((age) => Number.isInteger(age));
+
+  const passengerAgesKey = passengerAgesReady
+    ? passengerAges.join(",")
+    : null;
+
+  function updatePassenger(index, e) {
+    const { name, value } = e.target;
+
+    setPassengers((previous) =>
+      previous.map((passenger, currentIndex) =>
+        currentIndex === index
+          ? { ...passenger, [name]: value }
+          : passenger
+      )
+    );
+
+    setBookingFormError("");
+  }
+
+  function updateContact(e) {
+    const { name, value } = e.target;
+
+    setContact((previous) => ({
+      ...previous,
+      [name]: value,
+    }));
+
+    setBookingFormError("");
+  }
+
   // Gọi Duffel API. Khi người dùng nhập đủ ngày sinh, tìm lại bằng tuổi thực tế
   // tại ngày khởi hành để Offer được tạo đúng nhóm hành khách.
   useEffect(() => {
@@ -316,6 +375,25 @@ function FlightResults() {
       if (!search.from || !search.to || !search.departure) {
         setError(
           "Thiếu thông tin tìm kiếm. Vui lòng quay lại trang chủ."
+        );
+        setLoading(false);
+        return;
+      }
+
+      // Khi chưa nhập đủ ngày sinh, tìm trước bằng nhóm adult mặc định.
+      // Khi đã nhập đủ, gửi passenger_ages để Duffel làm mới Offer theo tuổi.
+      const requestPassengerAges =
+        passengerAgesKey === null
+          ? null
+          : passengerAgesKey.split(",").map(Number);
+
+      if (
+        requestPassengerAges &&
+        requestPassengerAges.some((age) => age < 18 || age > 120)
+      ) {
+        setFlights([]);
+        setError(
+          "DVMB Air hiện chỉ hỗ trợ hành khách từ đủ 18 tuổi tại ngày khởi hành. Vui lòng kiểm tra ngày sinh."
         );
         setLoading(false);
         return;
@@ -336,6 +414,9 @@ function FlightResults() {
           cabin_class: cabinClass,
         };
 
+        if (requestPassengerAges) {
+          searchPayload.passenger_ages = requestPassengerAges;
+        }
 
         const response = await fetch(
           `${API_BASE_URL}/api/duffel/flights/search`,
@@ -411,6 +492,7 @@ function FlightResults() {
     search.returnDate,
     search.passengers,
     cabinClass,
+    passengerAgesKey,
   ]);
 
   // Định dạng giờ
@@ -592,10 +674,66 @@ function FlightResults() {
       return;
     }
 
+    const normalizedPassengers = passengers.map((passenger) => ({
+      ...passenger,
+      FamilyName: normalizePassengerName(passenger.FamilyName),
+      GivenName: normalizePassengerName(passenger.GivenName),
+      CCCD: String(passenger.CCCD || "").trim(),
+      QuocTich: String(passenger.QuocTich || "").trim(),
+    }));
+
+    const incompleteIndex = normalizedPassengers.findIndex(
+      (passenger) =>
+        !passenger.FamilyName ||
+        !passenger.GivenName ||
+        !passenger.CCCD ||
+        !passenger.NgaySinh ||
+        !passenger.GioiTinh ||
+        !passenger.QuocTich ||
+        Array.from(passenger.FamilyName).length > 20 ||
+        Array.from(passenger.GivenName).length > 20 ||
+        passenger.CCCD.length > 20
+    );
+
+    if (incompleteIndex !== -1) {
+      setBookingFormError(
+        `Vui lòng kiểm tra và nhập đầy đủ thông tin hành khách thứ ${incompleteIndex + 1}.`
+      );
+      return;
+    }
+
+    const identities = normalizedPassengers.map(
+      (passenger) => passenger.CCCD
+    );
+
+    if (new Set(identities).size !== identities.length) {
+      setBookingFormError(
+        "Số CCCD / hộ chiếu của các hành khách không được trùng nhau."
+      );
+      return;
+    }
+
+    const email = String(contact.EmailLienHe || "").trim();
+    const phone = String(contact.SDTLienHe || "").trim();
+
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) || !phone) {
+      setBookingFormError(
+        "Vui lòng nhập email và số điện thoại liên hệ hợp lệ."
+      );
+      return;
+    }
+
+    setBookingFormError("");
+    const passengerCount = Math.max(
+      1,
+      Number(search.passengers || 1)
+    );
+
     const selectedFlight = {
       ...flight,
       SelectedFare: fare,
       passengerCount,
+      passenger_ages: [...passengerAges],
       trip_type:
         search.trip_type ||
         (search.returnDate ? "round" : "one_way"),
@@ -607,9 +745,17 @@ function FlightResults() {
         search,
         selectedFare: fare,
         offerId: flight.offer_id,
+        bookingDraft: {
+          passengers: normalizedPassengers,
+          contact: {
+            EmailLienHe: email,
+            SDTLienHe: phone,
+          },
+        },
       },
     });
   };
+
   return (
     <main className="results-page">
       {search.retryNotice && (
@@ -669,7 +815,214 @@ function FlightResults() {
         )}
       </div>
 
-      
+      <div className="results-passenger-form">
+        <section className="booking-section">
+          <div className="booking-section-heading">
+            <div>
+              <span className="booking-step">01</span>
+              <h2>Thông tin hành khách</h2>
+            </div>
+
+            <span className="booking-section-count">
+              {passengerCount} người
+            </span>
+          </div>
+
+          <p className="booking-description">
+            Nhập thông tin theo đúng giấy tờ đi lại.
+            Tên tiếng Việt có dấu được chấp nhận.
+          </p>
+
+          {passengers.map((passenger, index) => (
+            <fieldset className="booking-passenger" key={index}>
+              <legend>
+                <span className="booking-passenger-number">
+                  {index + 1}
+                </span>
+                Hành khách {index + 1}
+              </legend>
+
+              <div className="booking-name-fields">
+                <label className="booking-field">
+                  <span>
+                    Họ <span className="booking-required">*</span>
+                  </span>
+
+                  <input
+                    type="text"
+                    name="FamilyName"
+                    value={passenger.FamilyName}
+                    onChange={(e) => updatePassenger(index, e)}
+                    placeholder="Ví dụ: Nguyễn"
+                    autoComplete="family-name"
+                    maxLength={20}
+                    required
+                  />
+                  <small>Family name</small>
+                </label>
+
+                <label className="booking-field">
+                  <span>
+                    Tên đệm và tên{" "}
+                    <span className="booking-required">*</span>
+                  </span>
+
+                  <input
+                    type="text"
+                    name="GivenName"
+                    value={passenger.GivenName}
+                    onChange={(e) => updatePassenger(index, e)}
+                    placeholder="Ví dụ: Văn Anh"
+                    autoComplete="given-name"
+                    maxLength={20}
+                    required
+                  />
+                  <small>Given name(s)</small>
+                </label>
+              </div>
+
+              <div className="booking-name-notice">
+                Nhập tên tiếng Việt đầy đủ theo giấy tờ.
+                Hệ thống sẽ hiển thị bản chuyển đổi để bạn xác nhận
+                trước khi gửi thông tin cho hãng hàng không.
+              </div>
+
+              <div className="booking-fields-grid">
+                <label className="booking-field">
+                  <span>
+                    Số CCCD / Hộ chiếu{" "}
+                    <span className="booking-required">*</span>
+                  </span>
+
+                  <input
+                    type="text"
+                    name="CCCD"
+                    value={passenger.CCCD}
+                    onChange={(e) => updatePassenger(index, e)}
+                    placeholder="Nhập số giấy tờ"
+                    maxLength={20}
+                    autoComplete="off"
+                    required
+                  />
+                </label>
+
+                <label className="booking-field">
+                  <span>
+                    Ngày sinh <span className="booking-required">*</span>
+                  </span>
+
+                  <input
+                    type="date"
+                    name="NgaySinh"
+                    value={passenger.NgaySinh}
+                    onChange={(e) => updatePassenger(index, e)}
+                    max={new Date().toISOString().slice(0, 10)}
+                    required
+                  />
+                </label>
+
+                <label className="booking-field">
+                  <span>
+                    Giới tính <span className="booking-required">*</span>
+                  </span>
+
+                  <select
+                    name="GioiTinh"
+                    value={passenger.GioiTinh}
+                    onChange={(e) => updatePassenger(index, e)}
+                    required
+                  >
+                    <option value="Nam">Nam</option>
+                    <option value="Nữ">Nữ</option>
+                  </select>
+                </label>
+
+                <label className="booking-field">
+                  <span>
+                    Quốc tịch <span className="booking-required">*</span>
+                  </span>
+
+                  <input
+                    type="text"
+                    name="QuocTich"
+                    value={passenger.QuocTich}
+                    onChange={(e) => updatePassenger(index, e)}
+                    placeholder="Ví dụ: Việt Nam"
+                    maxLength={50}
+                    required
+                  />
+                </label>
+              </div>
+            </fieldset>
+          ))}
+        </section>
+
+        <section className="booking-section booking-contact">
+          <div className="booking-section-heading">
+            <div>
+              <span className="booking-step">02</span>
+              <h2>Thông tin liên hệ</h2>
+            </div>
+          </div>
+
+          <p className="booking-description">
+            Thông tin dùng để nhận thông báo về đơn đặt vé.
+          </p>
+
+          <div className="booking-fields-grid">
+            <label className="booking-field">
+              <span>
+                Email <span className="booking-required">*</span>
+              </span>
+
+              <input
+                type="email"
+                name="EmailLienHe"
+                value={contact.EmailLienHe}
+                onChange={updateContact}
+                placeholder="example@email.com"
+                autoComplete="email"
+                maxLength={100}
+                required
+              />
+            </label>
+
+            <label className="booking-field">
+              <span>
+                Số điện thoại{" "}
+                <span className="booking-required">*</span>
+              </span>
+
+              <input
+                type="tel"
+                name="SDTLienHe"
+                value={contact.SDTLienHe}
+                onChange={updateContact}
+                placeholder="Ví dụ: 09xxxxxxxx"
+                autoComplete="tel"
+                maxLength={30}
+                required
+              />
+            </label>
+          </div>
+        </section>
+
+        {bookingFormError && (
+          <div
+            className="booking-alert booking-alert-error"
+            role="alert"
+          >
+            <div className="booking-alert-content">
+              <strong>Thông tin chưa đầy đủ</strong>
+              <p>{bookingFormError}</p>
+            </div>
+          </div>
+        )}
+
+        <p className="results-passenger-help">
+          Hoàn thành thông tin hành khách và liên hệ trước khi chọn chuyến bay.
+        </p>
+      </div>
       {!loading && !error && sortedFlights.length > 0 && (
         <div className="flight-sort">
           <label htmlFor="flight-sort">
@@ -708,7 +1061,7 @@ function FlightResults() {
         </div>
       )}
 
-      {!loading && !error && sortedFlights.length === 0 && !true && (
+      {!loading && !error && sortedFlights.length === 0 && !passengerAgesReady && (
         <div className="flight-message">
           <h3>Nhập ngày sinh để tìm chuyến bay</h3>
           <p>
@@ -718,7 +1071,7 @@ function FlightResults() {
         </div>
       )}
 
-      {!loading && !error && sortedFlights.length === 0 && true && (
+      {!loading && !error && sortedFlights.length === 0 && passengerAgesReady && (
         <div className="flight-message">
           <h3>Không tìm thấy chuyến bay phù hợp</h3>
           <p>
@@ -755,6 +1108,10 @@ function FlightResults() {
                 available !== undefined &&
                 Number(available) <
                   Number(search.passengers || 1);
+
+              const holdUnsupported =
+                flight.can_hold !== true ||
+                flight.requires_instant_payment === true;
 
               return (
                 <article
@@ -876,7 +1233,7 @@ function FlightResults() {
                             <button
                               type="button"
                               disabled={
-                                soldOut || !flight.offer_id
+                                soldOut || !flight.offer_id || holdUnsupported
                               }
                               onClick={() =>
                                 handleSelectFlight(flight, fare)
@@ -886,7 +1243,9 @@ function FlightResults() {
                                 ? "Thiếu mã Offer"
                                 : soldOut
                                   ? "Không đủ ghế"
-                                  : "Chọn chuyến bay"}
+                                  : holdUnsupported
+                                    ? "Duffel không hỗ trợ HOLD"
+                                    : "Chọn chuyến bay"}
                             </button>
                           </div>
                         </div>

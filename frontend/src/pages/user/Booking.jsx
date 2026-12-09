@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import "./Booking.css";
 
@@ -18,31 +18,160 @@ const createPassenger = () => ({
 const normalizeName = (value) =>
   value.trim().replace(/\s+/g, " ");
 
+const getAgeAtDeparture = (birthDate, departureDate) => {
+  if (!birthDate || !departureDate) return null;
+  const [birthYear, birthMonth, birthDay] = birthDate.split("-").map(Number);
+  const [departureYear, departureMonth, departureDay] = departureDate.split("-").map(Number);
+  if ([birthYear, birthMonth, birthDay, departureYear, departureMonth, departureDay].some((value) => !Number.isInteger(value))) {
+    return null;
+  }
+  let age = departureYear - birthYear;
+  if (departureMonth < birthMonth || (departureMonth === birthMonth && departureDay < birthDay)) age -= 1;
+  return age >= 0 ? age : null;
+};
+
+const toDuffelName = (value) =>
+  normalizeName(
+    String(value || "")
+      .normalize("NFD")
+      .replace(/\p{M}/gu, "")
+      .replace(/[Đđ]/g, (letter) =>
+        letter === "Đ" ? "D" : "d"
+      )
+  );
+
+const readSavedFlightSearch = () => {
+  try {
+    const saved = JSON.parse(
+      sessionStorage.getItem("dvmb_flight_search") || "null"
+    );
+
+    if (!saved?.search || Date.now() - Number(saved.savedAt) > 7200000) {
+      return {};
+    }
+
+    return saved.search;
+  } catch {
+    return {};
+  }
+};
+
+// Chuyển các kiểu errors khác nhau từ Laravel/Duffel thành chuỗi dễ đọc.
+const extractErrorMessages = (errors) => {
+  if (typeof errors === "string") {
+    return errors.trim();
+  }
+
+  const items = Array.isArray(errors)
+    ? errors
+    : errors && typeof errors === "object"
+      ? Object.values(errors).flat(Infinity)
+      : [];
+
+  return items
+    .map((item) => {
+      if (typeof item === "string") {
+        return item.trim();
+      }
+
+      if (item && typeof item === "object") {
+        return [item.title, item.message, item.detail]
+          .filter(
+            (value) =>
+              typeof value === "string" && value.trim() !== ""
+          )
+          .join(": ");
+      }
+
+      return "";
+    })
+    .filter(Boolean)
+    .join(" ");
+};
+
 export default function Booking() {
   const location = useLocation();
   const navigate = useNavigate();
 
   const flight = location.state?.flight;
+  const routeSearch = location.state?.search || {};
+  const storedSearch = readSavedFlightSearch();
+
+  const validRouteSearch = Object.fromEntries(
+    Object.entries(routeSearch).filter(
+      ([, value]) => value !== undefined && value !== null && value !== ""
+    )
+  );
+
+  const search = {
+    ...storedSearch,
+    ...validRouteSearch,
+  };
+
+  // Luu lai hanh trinh de khoi phuc neu Offer het han.
+  useEffect(() => {
+    if (!search.from || !search.to || !search.departure) {
+      return;
+    }
+
+    try {
+      sessionStorage.setItem(
+        "dvmb_flight_search",
+        JSON.stringify({
+          savedAt: Date.now(),
+          search,
+        })
+      );
+    } catch {
+      // Khong lam gian doan luong dat ve neu sessionStorage loi.
+    }
+  }, [
+    search.from,
+    search.to,
+    search.departure,
+    search.returnDate,
+    search.passengers,
+    search.cabinClass,
+    search.departureTime,
+  ]);
 
   const passengerCount = Math.min(
     9,
     Math.max(1, Number(flight?.passengerCount) || 1)
   );
 
-  const [passengers, setPassengers] = useState(() =>
-    Array.from({ length: passengerCount }, createPassenger)
-  );
+  const [passengers, setPassengers] = useState(() => {
+    const draftPassengers = location.state?.bookingDraft?.passengers;
 
-  const [contact, setContact] = useState({
-    EmailLienHe: "",
-    SDTLienHe: "",
+    if (
+      Array.isArray(draftPassengers) &&
+      draftPassengers.length === passengerCount
+    ) {
+      return draftPassengers;
+    }
+
+    return Array.from({ length: passengerCount }, createPassenger);
+  });
+
+  const [contact, setContact] = useState(() => {
+    const draftContact = location.state?.bookingDraft?.contact || {};
+
+    return {
+      EmailLienHe: draftContact.EmailLienHe || "",
+      SDTLienHe: draftContact.SDTLienHe || "",
+    };
   });
 
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
+  const [confirmedDuffelNames, setConfirmedDuffelNames] = useState(false);
+  const [internalBooking, setInternalBooking] = useState(null);
+  const [orderNeedsReconciliation, setOrderNeedsReconciliation] = useState(false);
+  const submittingRef = useRef(false);
 
   function updatePassenger(index, e) {
     const { name, value } = e.target;
+    setConfirmedDuffelNames(false);
 
     setPassengers((previous) =>
       previous.map((passenger, currentIndex) =>
@@ -64,12 +193,24 @@ export default function Booking() {
 
   async function submitBooking(e) {
     e.preventDefault();
+
+    // useRef khoa dong bo, tranh gui hai POST truoc khi React cap nhat state.
+    if (submittingRef.current || orderNeedsReconciliation || internalBooking) {
+      return;
+    }
+
     setError("");
 
-    if (!flight?.offer_id) {
+    const offerId = String(location.state?.offerId || flight?.offer_id || "").trim();
+    if (!flight?.offer_id || !offerId || offerId !== String(flight.offer_id)) {
       setError(
         "Không tìm thấy chuyến bay. Vui lòng chọn chuyến bay lại."
       );
+      return;
+    }
+
+    if (typeof flight.snapshot_token !== "string" || !flight.snapshot_token.trim()) {
+      setError("Offer này thiếu mã snapshot xác thực từ máy chủ. Không thể gửi yêu cầu đặt vé an toàn.");
       return;
     }
 
@@ -124,6 +265,21 @@ export default function Booking() {
       return;
     }
 
+    // Offer phải được đặt với đúng nhóm tuổi đã dùng lúc tìm kiếm.
+    if (Array.isArray(flight.passenger_ages)) {
+      const currentAges = normalizedPassengers.map((passenger) =>
+        getAgeAtDeparture(passenger.NgaySinh, search.departure)
+      );
+      const samePassengerAges =
+        currentAges.length === flight.passenger_ages.length &&
+        currentAges.every((age, index) => age === Number(flight.passenger_ages[index]));
+
+      if (!samePassengerAges) {
+        setError("Ngày sinh đã thay đổi so với thông tin dùng để tìm Offer. Vui lòng tìm kiếm lại chuyến bay.");
+        return;
+      }
+    }
+
     const invalidNameIndex = normalizedPassengers.findIndex(
       (passenger) =>
         passenger.FamilyName.length > 20 ||
@@ -165,6 +321,15 @@ export default function Booking() {
       return;
     }
 
+    if (!confirmedDuffelNames) {
+      setError(
+        "Vui lòng kiểm tra bản tên không dấu và xác nhận trước khi đặt vé."
+      );
+      return;
+    }
+
+    // Dat khoa ngay truoc request; lan submit tiep theo se bi chan.
+    submittingRef.current = true;
     setLoading(true);
 
     try {
@@ -176,12 +341,11 @@ export default function Booking() {
           Authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
-          offer_id: flight.offer_id,
-
+          offer_id: offerId,
+          snapshot_token: flight.snapshot_token,
           passengers: normalizedPassengers,
-
           passenger_count: passengerCount,
-
+          confirm_duffel_names: true,
           contact: {
             EmailLienHe: email,
             SDTLienHe: phone,
@@ -191,8 +355,7 @@ export default function Booking() {
 
       const result = await response.json().catch(() => ({}));
 
-      // Token hết hạn hoặc không còn hợp lệ: xóa phiên cũ và đăng nhập lại.
-      // Backend hiện tại có thể trả 401 hoặc 422 kèm message Unauthenticated.
+      // Token het han hoac khong con hop le: xoa phien cu va dang nhap lai.
       const authenticationFailed =
         response.status === 401 ||
         String(result.message || "").trim().toLowerCase() ===
@@ -209,12 +372,19 @@ export default function Booking() {
         return;
       }
 
+      // Không tự điều hướng hoặc tự gọi lại tìm kiếm khi Offer hết hạn.
+      // Backend sẽ trả yêu cầu nội bộ đã ký nếu Offer không còn khả dụng.
       if (
         result.error_code === "OFFER_NO_LONGER_AVAILABLE" ||
-        result.retry_search === true
+        result.error_code === "OFFER_PRICE_CHANGED"
       ) {
-        setError( result.message ||
-    "Offer không còn khả dụng. Vui lòng tìm kiếm chuyến bay mới.");
+        setError(result.message || "Offer đã thay đổi và chưa thể tạo HOLD.");
+        return;
+      }
+
+      if (result.order_created === true) {
+        setOrderNeedsReconciliation(true);
+        setError(result.message || "Duffel đã nhận yêu cầu nhưng chưa xác định được kết quả. Không gửi lại yêu cầu.");
         return;
       }
 
@@ -223,9 +393,7 @@ export default function Booking() {
         !result.success ||
         !result.data?.MaDatVe
       ) {
-        const validationMessage = result.errors
-          ? Object.values(result.errors).flat().join(" ")
-          : "";
+        const validationMessage = extractErrorMessages(result.errors);
 
         throw new Error(
           validationMessage ||
@@ -234,7 +402,19 @@ export default function Booking() {
         );
       }
 
-      navigate("/user/payment", {
+      if (result.internal_only === true || result.CanXacNhanThuCong === true) {
+        setInternalBooking({
+          booking: result.data,
+          message: result.message || "Yêu cầu đã được ghi nhận, chưa được hãng xác nhận.",
+        });
+        return;
+      }
+
+      if (!result.data.MaOrderDuffel) {
+        throw new Error("Duffel chưa xác nhận mã Order HOLD. Đơn chưa đủ điều kiện thanh toán.");
+      }
+
+      navigate(`/user/payment?bookingId=${encodeURIComponent(result.data.MaDatVe)}`, {
         replace: true,
         state: {
           booking: result.data,
@@ -245,6 +425,7 @@ export default function Booking() {
         err.message || "Có lỗi xảy ra khi đặt chỗ."
       );
     } finally {
+      submittingRef.current = false;
       setLoading(false);
     }
   }
@@ -258,6 +439,29 @@ export default function Booking() {
     } catch {
       return `${Number(value || 0).toLocaleString("vi-VN")} ${currency}`;
     }
+  }
+
+  if (internalBooking) {
+    return (
+      <main className="user-booking">
+        <div className="booking-container">
+          <header className="booking-header">
+            <span>DVMB AIR / ĐẶT CHỖ</span>
+            <h1>Đã ghi nhận yêu cầu nội bộ</h1>
+          </header>
+          <section className="booking-alert" role="status">
+            <div className="booking-alert-content">
+              <strong>Mã yêu cầu: {internalBooking.booking?.MaDatCho || internalBooking.booking?.MaDatVe}</strong>
+              <p>{internalBooking.message}</p>
+              <p>Chuyến bay, giá và chỗ ngồi chưa được hãng xác nhận hoặc giữ chỗ. Yêu cầu này chưa phải vé máy bay và chưa được thanh toán.</p>
+            </div>
+            <button type="button" className="booking-submit-button" onClick={() => navigate("/user/bookings", { replace: true })}>
+              Xem yêu cầu đặt chỗ
+            </button>
+          </section>
+        </div>
+      </main>
+    );
   }
 
   return (
@@ -475,8 +679,12 @@ export default function Booking() {
                             updatePassenger(index, e)
                           }
                           max={new Date().toISOString().slice(0, 10)}
+                          disabled={Array.isArray(flight.passenger_ages) && flight.passenger_ages.length === passengerCount}
                           required
                         />
+                        {Array.isArray(flight.passenger_ages) && flight.passenger_ages.length === passengerCount && (
+                          <small>Ngày sinh đã được dùng để xác định nhóm hành khách khi tìm Offer. Muốn thay đổi, hãy quay lại tìm chuyến bay.</small>
+                        )}
                       </label>
 
                       <label className="booking-field">
@@ -519,6 +727,65 @@ export default function Booking() {
                     </div>
                   </fieldset>
                 ))}
+              </section>
+
+              <section className="booking-section booking-name-confirmation">
+                <div className="booking-section-heading">
+                  <div>
+                    <h2>Xác nhận tên gửi hãng hàng không</h2>
+                  </div>
+                </div>
+
+                <p className="booking-description">
+                  Tên gửi hãng được chuyển sang chữ không dấu.
+                  Vui lòng đối chiếu với giấy tờ đi lại trước khi xác nhận.
+                </p>
+
+                <div className="booking-name-preview-list">
+                  {passengers.map((passenger, index) => {
+                    const originalName = [
+                      normalizeName(passenger.FamilyName || ""),
+                      normalizeName(passenger.GivenName || ""),
+                    ].filter(Boolean).join(" ");
+
+                    const convertedName = [
+                      toDuffelName(passenger.FamilyName),
+                      toDuffelName(passenger.GivenName),
+                    ].filter(Boolean).join(" ");
+
+                    return (
+                      <div className="booking-name-preview" key={index}>
+                        <strong>Hành khách {index + 1}</strong>
+
+                        <div className="booking-name-preview-row">
+                          <span>Tên gốc tiếng Việt</span>
+                          <b>{originalName || "Chưa nhập"}</b>
+                        </div>
+
+                        <div className="booking-name-preview-row">
+                          <span>Tên dự kiến gửi Duffel</span>
+                          <b>{convertedName || "Chưa nhập"}</b>
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+
+                <label className="booking-name-confirmation-check">
+                  <input
+                    type="checkbox"
+                    checked={confirmedDuffelNames}
+                    onChange={(e) =>
+                      setConfirmedDuffelNames(e.target.checked)
+                    }
+                  />
+
+                  <span>
+                    Tôi đã kiểm tra tên không dấu ở trên và xác nhận
+                    cách chuyển đổi phù hợp với giấy tờ đi lại của
+                    từng hành khách.
+                  </span>
+                </label>
               </section>
 
               <section className="booking-section booking-contact">
@@ -599,11 +866,13 @@ export default function Booking() {
                 <button
                   type="submit"
                   className="booking-submit-button"
-                  disabled={loading}
+                  disabled={loading || orderNeedsReconciliation}
                 >
                   {loading
-                    ? "Đang tạo đặt chỗ..."
-                    : "Tiếp tục đặt vé"}
+                    ? "Đang gửi yêu cầu Duffel..."
+                    : orderNeedsReconciliation
+                      ? "Đang chờ đối soát Order"
+                      : "Tiếp tục đặt vé"}
                 </button>
               </div>
             </form>
