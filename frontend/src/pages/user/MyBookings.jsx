@@ -350,11 +350,7 @@ export default function MyBookings() {
       link.click();
       link.remove();
 
-      // Không thu hồi Blob URL ngay sau click: một số trình duyệt cần thêm
-      // thời gian để bắt đầu xử lý tải xuống.
-      window.setTimeout(() => {
-        window.URL.revokeObjectURL(url);
-      }, 60_000);
+      window.URL.revokeObjectURL(url);
 
       setNotice("Đã tải vé điện tử PDF.");
     } catch (err) {

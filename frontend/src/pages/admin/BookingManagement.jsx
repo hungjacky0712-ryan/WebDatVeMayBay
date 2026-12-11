@@ -244,12 +244,8 @@ export default function BookingManagement() {
       const result = await response.json().catch(() => ({}));
 
       if (!response.ok || !result.success) {
-        const requestId = result.duffel_request_id
-          ? ` Mã đối soát Duffel: ${result.duffel_request_id}.`
-          : "";
-
         throw new Error(
-          `${result.message || `Không thể phát hành vé (${response.status}).`}${requestId}`
+          result.message || `Không thể phát hành vé (${response.status}).`
         );
       }
 
