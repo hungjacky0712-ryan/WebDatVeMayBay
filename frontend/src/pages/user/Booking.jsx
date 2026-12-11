@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+﻿import { useEffect, useRef, useState } from "react";
 import { useLocation, useNavigate } from "react-router-dom";
 import "./Booking.css";
 
@@ -165,6 +165,7 @@ export default function Booking() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [confirmedDuffelNames, setConfirmedDuffelNames] = useState(false);
+  const [orderNeedsReconciliation, setOrderNeedsReconciliation] = useState(false);
   const submittingRef = useRef(false);
 
   function updatePassenger(index, e) {
@@ -193,7 +194,7 @@ export default function Booking() {
     e.preventDefault();
 
     // useRef khoa dong bo, tranh gui hai POST truoc khi React cap nhat state.
-    if (submittingRef.current) {
+    if (submittingRef.current || orderNeedsReconciliation) {
       return;
     }
 
@@ -367,12 +368,23 @@ export default function Booking() {
 
       // Offer hết hạn hoặc giá đã thay đổi: không tạo đơn và không chuyển sang thanh toán.
       if (
-        result.error_code === "OFFER_NOT_VERIFIABLE" ||
-        result.error_code === "OFFER_EXPIRED" ||
-        result.error_code === "OFFER_NO_LONGER_AVAILABLE" ||
-        result.error_code === "OFFER_PRICE_CHANGED"
-      ) {
-        setError(result.message || "Không thể xác minh giá Offer. Vui lòng tìm chuyến mới.");
+  [
+    "OFFER_NO_LONGER_AVAILABLE",
+    "OFFER_PRICE_CHANGED",
+    "OFFER_NOT_VERIFIABLE",
+    "OFFER_EXPIRED",
+  ].includes(result.error_code)
+) {
+  setError(
+    result.message ||
+    "Chuyến bay không còn xác minh được giá. Vui lòng tìm chuyến mới."
+  );
+  return;
+}
+
+      if (result.order_created === true) {
+        setOrderNeedsReconciliation(true);
+        setError(result.message || "Duffel đã nhận yêu cầu nhưng chưa xác định được kết quả. Không gửi lại yêu cầu.");
         return;
       }
 
@@ -390,10 +402,26 @@ export default function Booking() {
         );
       }
 
-      navigate(`/user/payment?bookingId=${encodeURIComponent(result.data.MaDatVe)}`, {
-        replace: true,
-        state: { booking: result.data },
-      });
+      if (
+  result.internal_only !== true ||
+  result.DaXacMinhGia !== true
+) {
+  throw new Error(
+    "Yêu cầu đặt vé chưa được xác minh giá từ Duffel. Không thể chuyển sang thanh toán."
+  );
+}
+
+navigate(
+  `/user/payment?bookingId=${encodeURIComponent(result.data.MaDatVe)}`,
+  {
+    replace: true,
+    state: {
+      booking: result.data,
+      internal_only: true,
+      DaXacMinhGia: true,
+    },
+  }
+);
     } catch (err) {
       setError(
         err.message || "Có lỗi xảy ra khi đặt chỗ."
@@ -683,13 +711,12 @@ export default function Booking() {
               <section className="booking-section booking-name-confirmation">
                 <div className="booking-section-heading">
                   <div>
-                    <h2>Xác nhận tên gửi hãng hàng không</h2>
+                   <h2>Xác nhận thông tin hành khách</h2>
                   </div>
                 </div>
 
                 <p className="booking-description">
-                  Tên gửi hãng được chuyển sang chữ không dấu.
-                  Vui lòng đối chiếu với giấy tờ đi lại trước khi xác nhận.
+                 Kiểm tra họ tên và thông tin hành khách trước khi tạo yêu cầu đặt vé.
                 </p>
 
                 <div className="booking-name-preview-list">
@@ -732,9 +759,8 @@ export default function Booking() {
                   />
 
                   <span>
-                    Tôi đã kiểm tra tên không dấu ở trên và xác nhận
-                    cách chuyển đổi phù hợp với giấy tờ đi lại của
-                    từng hành khách.
+                    Tôi xác nhận họ tên hiển thị ở trên chính xác theo giấy tờ đi lại
+của từng hành khách.
                   </span>
                 </label>
               </section>
@@ -817,9 +843,13 @@ export default function Booking() {
                 <button
                   type="submit"
                   className="booking-submit-button"
-                  disabled={loading}
+                  disabled={loading || orderNeedsReconciliation}
                 >
-                  {loading ? "Đang xác minh giá và tạo đơn..." : "Tiếp tục thanh toán"}
+                  {loading
+                     ? "Đang xác minh chuyến bay và tạo đơn..."
+                      : orderNeedsReconciliation
+                      ? "Đang chờ đối soát"
+                      : "Tiếp tục thanh toán"}
                 </button>
               </div>
             </form>
