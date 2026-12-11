@@ -132,27 +132,22 @@ const getReturnKey = (flight) => {
 };
 
 // Gộp các Offer cùng hành trình, giữ Offer rẻ nhất
+
+// Chỉ loại Offer trùng mã ID.
+// Không gộp các Offer khác nhau dù chúng có cùng hành trình.
 const removeDuplicateFlights = (list) => {
-  const groups = new Map();
+  const seen = new Set();
 
-  list.forEach((flight) => {
-    const key = [
-      flight.SoHieuChuyenBay || "",
-      flight.GioKhoiHanh || "",
-      flight.GioDen || "",
-      flight.IATADi || "",
-      flight.IATADen || "",
-      getReturnKey(flight),
-    ].join("|");
+  return list.filter((flight) => {
+    const offerId = String(flight?.offer_id || "").trim();
 
-    const current = groups.get(key);
-
-    if (!current || getPrice(flight) < getPrice(current)) {
-      groups.set(key, flight);
+    if (!offerId || seen.has(offerId)) {
+      return false;
     }
-  });
 
-  return Array.from(groups.values());
+    seen.add(offerId);
+    return true;
+  });
 };
 
 // Lấy giờ từ thời gian ISO của Duffel.
@@ -1108,11 +1103,6 @@ function FlightResults() {
                 available !== undefined &&
                 Number(available) <
                   Number(search.passengers || 1);
-
-              const holdUnsupported =
-                flight.can_hold !== true ||
-                flight.requires_instant_payment === true;
-
               return (
                 <article
                   className="flight-card"
@@ -1231,22 +1221,16 @@ function FlightResults() {
                             </strong>
 
                             <button
-                              type="button"
-                              disabled={
-                                soldOut || !flight.offer_id || holdUnsupported
-                              }
-                              onClick={() =>
-                                handleSelectFlight(flight, fare)
-                              }
-                            >
-                              {!flight.offer_id
-                                ? "Thiếu mã Offer"
-                                : soldOut
-                                  ? "Không đủ ghế"
-                                  : holdUnsupported
-                                    ? "Duffel không hỗ trợ HOLD"
-                                    : "Chọn chuyến bay"}
-                            </button>
+  type="button"
+  disabled={soldOut || !flight.offer_id}
+  onClick={() => handleSelectFlight(flight, fare)}
+>
+  {!flight.offer_id
+    ? "Thiếu mã Offer"
+    : soldOut
+      ? "Không đủ ghế"
+      : "Chọn chuyến bay"}
+</button>
                           </div>
                         </div>
                       ) : (
