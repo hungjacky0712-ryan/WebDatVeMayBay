@@ -165,8 +165,6 @@ export default function Booking() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [confirmedDuffelNames, setConfirmedDuffelNames] = useState(false);
-  const [internalBooking, setInternalBooking] = useState(null);
-  const [orderNeedsReconciliation, setOrderNeedsReconciliation] = useState(false);
   const submittingRef = useRef(false);
 
   function updatePassenger(index, e) {
@@ -195,7 +193,7 @@ export default function Booking() {
     e.preventDefault();
 
     // useRef khoa dong bo, tranh gui hai POST truoc khi React cap nhat state.
-    if (submittingRef.current || orderNeedsReconciliation || internalBooking) {
+    if (submittingRef.current) {
       return;
     }
 
@@ -209,10 +207,6 @@ export default function Booking() {
       return;
     }
 
-    if (typeof flight.snapshot_token !== "string" || !flight.snapshot_token.trim()) {
-      setError("Offer này thiếu mã snapshot xác thực từ máy chủ. Không thể gửi yêu cầu đặt vé an toàn.");
-      return;
-    }
 
     if (
       !Number.isInteger(passengerCount) ||
@@ -342,7 +336,6 @@ export default function Booking() {
         },
         body: JSON.stringify({
           offer_id: offerId,
-          snapshot_token: flight.snapshot_token,
           passengers: normalizedPassengers,
           passenger_count: passengerCount,
           confirm_duffel_names: true,
@@ -372,19 +365,14 @@ export default function Booking() {
         return;
       }
 
-      // Không tự điều hướng hoặc tự gọi lại tìm kiếm khi Offer hết hạn.
-      // Backend sẽ trả yêu cầu nội bộ đã ký nếu Offer không còn khả dụng.
+      // Offer hết hạn hoặc giá đã thay đổi: không tạo đơn và không chuyển sang thanh toán.
       if (
+        result.error_code === "OFFER_NOT_VERIFIABLE" ||
+        result.error_code === "OFFER_EXPIRED" ||
         result.error_code === "OFFER_NO_LONGER_AVAILABLE" ||
         result.error_code === "OFFER_PRICE_CHANGED"
       ) {
-        setError(result.message || "Offer đã thay đổi và chưa thể tạo HOLD.");
-        return;
-      }
-
-      if (result.order_created === true) {
-        setOrderNeedsReconciliation(true);
-        setError(result.message || "Duffel đã nhận yêu cầu nhưng chưa xác định được kết quả. Không gửi lại yêu cầu.");
+        setError(result.message || "Không thể xác minh giá Offer. Vui lòng tìm chuyến mới.");
         return;
       }
 
@@ -402,23 +390,9 @@ export default function Booking() {
         );
       }
 
-      if (result.internal_only === true || result.CanXacNhanThuCong === true) {
-        setInternalBooking({
-          booking: result.data,
-          message: result.message || "Yêu cầu đã được ghi nhận, chưa được hãng xác nhận.",
-        });
-        return;
-      }
-
-      if (!result.data.MaOrderDuffel) {
-        throw new Error("Duffel chưa xác nhận mã Order HOLD. Đơn chưa đủ điều kiện thanh toán.");
-      }
-
       navigate(`/user/payment?bookingId=${encodeURIComponent(result.data.MaDatVe)}`, {
         replace: true,
-        state: {
-          booking: result.data,
-        },
+        state: { booking: result.data },
       });
     } catch (err) {
       setError(
@@ -439,29 +413,6 @@ export default function Booking() {
     } catch {
       return `${Number(value || 0).toLocaleString("vi-VN")} ${currency}`;
     }
-  }
-
-  if (internalBooking) {
-    return (
-      <main className="user-booking">
-        <div className="booking-container">
-          <header className="booking-header">
-            <span>DVMB AIR / ĐẶT CHỖ</span>
-            <h1>Đã ghi nhận yêu cầu nội bộ</h1>
-          </header>
-          <section className="booking-alert" role="status">
-            <div className="booking-alert-content">
-              <strong>Mã yêu cầu: {internalBooking.booking?.MaDatCho || internalBooking.booking?.MaDatVe}</strong>
-              <p>{internalBooking.message}</p>
-              <p>Chuyến bay, giá và chỗ ngồi chưa được hãng xác nhận hoặc giữ chỗ. Yêu cầu này chưa phải vé máy bay và chưa được thanh toán.</p>
-            </div>
-            <button type="button" className="booking-submit-button" onClick={() => navigate("/user/bookings", { replace: true })}>
-              Xem yêu cầu đặt chỗ
-            </button>
-          </section>
-        </div>
-      </main>
-    );
   }
 
   return (
@@ -866,13 +817,9 @@ export default function Booking() {
                 <button
                   type="submit"
                   className="booking-submit-button"
-                  disabled={loading || orderNeedsReconciliation}
+                  disabled={loading}
                 >
-                  {loading
-                    ? "Đang gửi yêu cầu Duffel..."
-                    : orderNeedsReconciliation
-                      ? "Đang chờ đối soát Order"
-                      : "Tiếp tục đặt vé"}
+                  {loading ? "Đang xác minh giá và tạo đơn..." : "Tiếp tục thanh toán"}
                 </button>
               </div>
             </form>

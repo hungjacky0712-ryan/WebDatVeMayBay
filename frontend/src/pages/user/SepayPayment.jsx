@@ -145,8 +145,16 @@ export default function SepayPayment() {
         <p>{payment?.status === "confirmed" ? "Giao dịch đã được DVMB Air xác nhận." : "Quét mã QR hoặc dùng thông tin chuyển khoản bên dưới."}</p>
       </header>
 
+
       {loading && <section className="sepay-card">Đang tạo thông tin thanh toán...</section>}
       {error && <section className="sepay-alert sepay-alert-error" role="alert">{error}</section>}
+      {!loading && payment && payment.status !== "confirmed" && (
+        <section className="sepay-alert sepay-alert-info" role="status">
+          Đây là yêu cầu đặt chỗ nội bộ. Giá đã được kiểm tra từ Offer Duffel tại thời điểm tạo đơn,
+          nhưng hãng hàng không chưa xác nhận đặt chỗ và DVMB Air chưa giữ ghế. Thanh toán không
+          đồng nghĩa với vé đã được phát hành.
+        </section>
+      )}
       {!loading && !bookingId && (
         <section className="sepay-card">
           <h2>Chọn đơn cần thanh toán</h2>
@@ -213,8 +221,8 @@ export default function SepayPayment() {
           </dl>
 
           <div className="sepay-alert sepay-alert-success">
-            Biên nhận này xác nhận DVMB Air đã ghi nhận khoản tiền.
-            Đây chưa phải vé điện tử hoặc xác nhận vé đã được phát hành.
+            Biên nhận này chỉ xác nhận DVMB Air đã ghi nhận khoản tiền.
+            Hãng hàng không chưa xác nhận đặt chỗ; DVMB Air chưa giữ ghế và đây chưa phải vé điện tử.
           </div>
 
           <div className="sepay-actions">

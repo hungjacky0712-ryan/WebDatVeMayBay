@@ -58,11 +58,18 @@ class SepayPaymentController extends Controller
                     throw new RuntimeException('Đơn đặt vé không còn ở trạng thái chờ thanh toán.');
                 }
 
+                $journey = json_decode((string) ($booking->DuLieuHanhTrinh ?? ''), true);
+                $journey = is_array($journey) ? $journey : [];
+
                 $hasDuffelOrder = ($booking->NguonDatVe ?? '') === 'Duffel'
                     && !empty($booking->MaOrderDuffel);
+                $isVerifiedInternalRequest = ($booking->NguonDatVe ?? '') === 'DVMB_NOI_BO'
+                    && ($journey['LoaiDuLieu'] ?? '') === 'YeuCauDatChoNoiBo'
+                    && ($journey['DaXacMinhGia'] ?? false) === true
+                    && empty($booking->MaOrderDuffel);
 
-                if (!$hasDuffelOrder) {
-                    throw new RuntimeException('Đơn chưa có Order HOLD hợp lệ từ Duffel. Không thể chuyển sang thanh toán.');
+                if (!$hasDuffelOrder && !$isVerifiedInternalRequest) {
+                    throw new RuntimeException('Đơn chưa có Order Duffel hợp lệ hoặc yêu cầu nội bộ chưa được xác minh giá.');
                 }
 
                 $amount = (float) $booking->TongTien;
