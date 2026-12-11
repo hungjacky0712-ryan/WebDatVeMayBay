@@ -30,46 +30,23 @@ class UserBookingController extends Controller
             && preg_match("/^[\\p{L}\\p{M}]+(?:[ '\\-][\\p{L}\\p{M}]+)*$/u", $name) === 1;
     }
 
+    /**
+     * Tạo tên Latin phía máy chủ. Frontend chỉ hiển thị bản xem trước;
+     * backend tự chuyển đổi lại, không tin giá trị tên chuyển đổi từ client.
+     */
+    private function toDuffelName(string $name): string
+    {
+        $ascii = Str::ascii($this->normalizeName($name));
+        $ascii = strtoupper($ascii);
+        $ascii = preg_replace("/[^A-Z0-9\\s'-]/", " ", $ascii) ?? '';
+        return trim(preg_replace('/\\s+/', ' ', $ascii) ?? '');
+    }
+
     private function isValidDuffelName(string $name): bool
     {
-        $name = $this->normalizeName($name);
-
-        if ($name === '' || mb_strlen($name, 'UTF-8') > 20) {
-            return false;
-        }
-
-        $excluded = ['Æ', 'æ', 'Ĳ', 'ĳ', 'Œ', 'œ', 'Þ', 'ð'];
-        $characters = preg_split('//u', $name, -1, PREG_SPLIT_NO_EMPTY);
-
-        if ($characters === false) {
-            return false;
-        }
-
-        foreach ($characters as $character) {
-            if (in_array($character, [' ', '-', "'"], true)) {
-                continue;
-            }
-
-            if (in_array($character, $excluded, true)) {
-                return false;
-            }
-
-            $code = mb_ord($character, 'UTF-8');
-            $allowed =
-                ($code >= 0x0041 && $code <= 0x005A) ||
-                ($code >= 0x0061 && $code <= 0x007A) ||
-                ($code >= 0x00C0 && $code <= 0x00D6) ||
-                ($code >= 0x00D8 && $code <= 0x00F6) ||
-                ($code >= 0x00F8 && $code <= 0x00FF) ||
-                ($code >= 0x0100 && $code <= 0x017F) ||
-                ($code >= 0x1E00 && $code <= 0x1EFF);
-
-            if (!$allowed) {
-                return false;
-            }
-        }
-
-        return true;
+        return $name !== ''
+            && mb_strlen($name, 'UTF-8') <= 20
+            && preg_match("/^[A-Z0-9]+(?:[ '\\-][A-Z0-9]+)*$/", $name) === 1;
     }
 
     private function normalizePhone(string $phone): ?string
@@ -87,18 +64,72 @@ class UserBookingController extends Controller
         return preg_match('/^\\+[1-9][0-9]{7,14}$/', $phone) ? $phone : null;
     }
 
-    private function prepareExchangeRate(string $currency): void
+    private function getSnapshotSigningKey(): ?string
     {
-        $currency = strtoupper(trim($currency));
-
-        if ($currency === 'GBP') {
-            app(CurrencyRateService::class)->getGbpVndRate();
-            return;
+        $key = (string) config('app.key');
+        if ($key === '') {
+            return null;
         }
 
-        if ($currency !== 'VND') {
-            throw new RuntimeException('Đồng tiền ' . $currency . ' chưa được hỗ trợ.');
+        if (str_starts_with($key, 'base64:')) {
+            $decoded = base64_decode(substr($key, 7), true);
+            return ($decoded === false || $decoded === '') ? null : $decoded;
         }
+
+        return $key;
+    }
+
+    /**
+     * Token được DuffelFlightController ký bằng HMAC-SHA256.
+     * Snapshot chỉ chứng minh giá/tiêu chí đã hiển thị trước đó;
+     * không được dùng thay cho GET Offer mới từ Duffel.
+     */
+    private function verifySnapshotToken(string $token, string $offerId): ?array
+    {
+        $parts = explode('.', $token, 2);
+        if (count($parts) !== 2) {
+            return null;
+        }
+
+        [$encoded, $signature] = $parts;
+        $key = $this->getSnapshotSigningKey();
+
+        if (!$key || $encoded === '' || $signature === '') {
+            return null;
+        }
+
+        $expected = hash_hmac('sha256', $encoded, $key);
+        if (!hash_equals($expected, $signature)) {
+            return null;
+        }
+
+        $base64 = strtr($encoded, '-_', '+/');
+        $padding = strlen($base64) % 4;
+        if ($padding !== 0) {
+            $base64 .= str_repeat('=', 4 - $padding);
+        }
+
+        $json = base64_decode($base64, true);
+        if ($json === false) {
+            return null;
+        }
+
+        try {
+            $payload = json_decode($json, true, 512, JSON_THROW_ON_ERROR);
+        } catch (Throwable $e) {
+            return null;
+        }
+
+        if (
+            !is_array($payload) ||
+            ($payload['type'] ?? null) !== 'DVMB_INTERNAL_FLIGHT_SNAPSHOT' ||
+            (string) ($payload['offer_id'] ?? '') !== $offerId ||
+            (int) ($payload['version'] ?? 0) !== 1
+        ) {
+            return null;
+        }
+
+        return $payload;
     }
 
     private function convertToVnd(float $amount, string $currency): array
@@ -135,38 +166,34 @@ class UserBookingController extends Controller
     }
 
     private function saveBooking(
-        $user,
+        object $user,
         array $contact,
         array $passengers,
         string $offerId,
         int $totalVnd,
-        array $journeyData,
-        ?string $orderId,
-        string $source
-    ): array {
+        array $journeyData
+    ): object {
         $passengerCount = count($passengers);
-        $bookingReference = $this->makeBookingReference();
 
         $bookingData = [
             'MaNguoiDung' => $user->MaNguoiDung,
-            'MaDatCho' => $bookingReference,
+            'MaDatCho' => $this->makeBookingReference(),
             'NgayDat' => now(),
             'EmailLienHe' => $contact['EmailLienHe'],
             'SDTLienHe' => $contact['SDTLienHe'],
-            // Đơn nội bộ ở trạng thái chờ thanh toán nội bộ; không phải Order HOLD.
             'TrangThai' => 'ChoThanhToan',
             'TongTien' => $totalVnd,
             'TienTe' => 'VND',
-            'NguonDatVe' => $source,
+            'NguonDatVe' => 'DVMB_NOI_BO',
             'MaOfferDuffel' => $offerId,
-            'MaOrderDuffel' => $orderId,
+            'MaOrderDuffel' => null,
             'DuLieuHanhTrinh' => json_encode(
                 $journeyData,
                 JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
             ),
         ];
 
-        $totalCents = (int) round($totalVnd * 100);
+        $totalCents = $totalVnd * 100;
         $baseFareCents = intdiv($totalCents, $passengerCount);
         $remainingCents = $totalCents % $passengerCount;
 
@@ -181,6 +208,7 @@ class UserBookingController extends Controller
 
             foreach ($passengers as $index => $passenger) {
                 $passengerId = DB::table('HanhKhach')
+                    ->where('MaNguoiDung', $user->MaNguoiDung)
                     ->where('CCCD', $passenger['CCCD'])
                     ->value('MaHanhKhach');
 
@@ -193,6 +221,15 @@ class UserBookingController extends Controller
                         'GioiTinh' => $passenger['GioiTinh'],
                         'QuocTich' => $passenger['QuocTich'],
                     ], 'MaHanhKhach');
+                } else {
+                    DB::table('HanhKhach')
+                        ->where('MaHanhKhach', $passengerId)
+                        ->update([
+                            'HoTen' => $passenger['HoTen'],
+                            'NgaySinh' => $passenger['NgaySinh'],
+                            'GioiTinh' => $passenger['GioiTinh'],
+                            'QuocTich' => $passenger['QuocTich'],
+                        ]);
                 }
 
                 $fareCents = $baseFareCents + ($index < $remainingCents ? 1 : 0);
@@ -210,13 +247,88 @@ class UserBookingController extends Controller
             return $id;
         });
 
-        $booking = DB::table('DatVe')->where('MaDatVe', $bookingId)->first();
+        return DB::table('DatVe')->where('MaDatVe', $bookingId)->first();
+    }
 
+    private function publicBookingData(object $booking): array
+    {
         return [
-            'booking' => $booking,
-            'booking_id' => $bookingId,
-            'booking_reference' => $bookingReference,
+            'MaDatVe' => $booking->MaDatVe,
+            'MaDatCho' => $booking->MaDatCho,
+            'NgayDat' => $booking->NgayDat,
+            'TrangThai' => $booking->TrangThai,
+            'TongTien' => (int) $booking->TongTien,
+            'TienTe' => $booking->TienTe,
+            'NguonDatVe' => $booking->NguonDatVe,
+            'MaOfferDuffel' => $booking->MaOfferDuffel,
+            'MaOrderDuffel' => $booking->MaOrderDuffel,
         ];
+    }
+
+    private function offerVerificationFailure($response, string $offerId)
+    {
+        $errors = $response->json('errors') ?? [];
+        $providerCode = strtolower((string) data_get($errors, '0.code', ''));
+        $providerMessage = (string) data_get($errors, '0.message', '');
+        $requestId = $response->json('meta.request_id');
+
+        Log::warning('Duffel offer verification failed before internal booking', [
+            'status' => $response->status(),
+            'offer_id' => $offerId,
+            'provider_code' => $providerCode,
+            'errors' => $errors,
+            'request_id' => $requestId,
+        ]);
+
+        if (
+            in_array($providerCode, [
+                'offer_no_longer_available',
+                'offer_expired',
+                'offer_not_found',
+            ], true) ||
+            $response->status() === 404
+        ) {
+            return response()->json([
+                'success' => false,
+                'error_code' => 'OFFER_NO_LONGER_AVAILABLE',
+                'message' => 'Offer không còn khả dụng trên Duffel. Vui lòng tìm chuyến mới. DVMB Air không dùng dữ liệu cũ để tạo yêu cầu thanh toán.',
+                'provider_request_id' => $requestId,
+            ], 409);
+        }
+
+        if ($providerCode === 'airline_internal' || $response->status() >= 500) {
+            return response()->json([
+                'success' => false,
+                'error_code' => 'DUFFEL_PROVIDER_ERROR',
+                'message' => 'Nguồn cung cấp hàng không đang gặp lỗi khi xác minh Offer. DVMB Air chưa tạo đơn và chưa thu tiền. Vui lòng thử tìm chuyến mới sau.',
+                'provider_request_id' => $requestId,
+            ], 502);
+        }
+
+        if ($response->status() === 429) {
+            return response()->json([
+                'success' => false,
+                'error_code' => 'DUFFEL_RATE_LIMITED',
+                'message' => 'Duffel đang giới hạn số yêu cầu. Vui lòng thử lại sau.',
+                'provider_request_id' => $requestId,
+            ], 503);
+        }
+
+        if (in_array($response->status(), [401, 403], true)) {
+            return response()->json([
+                'success' => false,
+                'error_code' => 'DUFFEL_CONFIGURATION_ERROR',
+                'message' => 'DVMB Air chưa thể xác thực với Duffel. Vui lòng thử lại sau.',
+                'provider_request_id' => $requestId,
+            ], 502);
+        }
+
+        return response()->json([
+            'success' => false,
+            'error_code' => 'DUFFEL_VERIFICATION_FAILED',
+            'message' => 'Duffel chưa thể xác minh Offer. DVMB Air chưa tạo đơn và chưa thu tiền.',
+            'provider_request_id' => $requestId,
+        ], 502);
     }
 
     public function store(Request $request)
@@ -224,13 +336,17 @@ class UserBookingController extends Controller
         $user = $request->user();
 
         if (!$user || $user->VaiTro !== 'KhachHang') {
-            return response()->json(['success' => false, 'message' => 'Bạn không có quyền đặt vé.'], 403);
+            return response()->json([
+                'success' => false,
+                'message' => 'Bạn không có quyền đặt vé.',
+            ], 403);
         }
 
         $validator = Validator::make($request->all(), [
             'offer_id' => 'required|string|max:255',
+            'snapshot_token' => 'required|string|max:12000',
             'passengers' => 'required|array|min:1|max:9',
-            'passenger_count' => 'sometimes|integer|min:1|max:9',
+            'passenger_count' => 'required|integer|min:1|max:9',
             'confirm_duffel_names' => 'required|accepted',
             'passengers.*.FamilyName' => 'required|string|max:20',
             'passengers.*.GivenName' => 'required|string|max:20',
@@ -250,12 +366,58 @@ class UserBookingController extends Controller
             ], 422);
         }
 
-        $offerId = trim($request->input('offer_id'));
+        $offerId = trim((string) $request->input('offer_id'));
         $passengers = $request->input('passengers');
         $passengerCount = count($passengers);
 
-        if ($request->filled('passenger_count') && (int) $request->input('passenger_count') !== $passengerCount) {
-            return response()->json(['success' => false, 'message' => 'Số lượng hành khách không khớp với danh sách.'], 422);
+        if ((int) $request->input('passenger_count') !== $passengerCount) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Số lượng hành khách không khớp với danh sách.',
+            ], 422);
+        }
+
+        $snapshot = $this->verifySnapshotToken(
+            (string) $request->input('snapshot_token'),
+            $offerId
+        );
+
+        if (!$snapshot) {
+            return response()->json([
+                'success' => false,
+                'error_code' => 'OFFER_SNAPSHOT_INVALID',
+                'message' => 'Dữ liệu giá được chọn không hợp lệ hoặc đã bị thay đổi. Vui lòng tìm chuyến mới.',
+            ], 409);
+        }
+
+        if (
+            (int) ($snapshot['snapshot_expires_at'] ?? 0) <= now()->timestamp ||
+            (int) ($snapshot['offer_expires_at'] ?? 0) <= now()->timestamp
+        ) {
+            return response()->json([
+                'success' => false,
+                'error_code' => 'OFFER_SNAPSHOT_EXPIRED',
+                'message' => 'Thời hạn Offer đã kết thúc. Vui lòng tìm chuyến mới.',
+            ], 409);
+        }
+
+        $snapshotCurrency = strtoupper(trim((string) ($snapshot['TienTeGoc'] ?? '')));
+        $snapshotAmount = $snapshot['GiaGoc'] ?? null;
+        $snapshotVnd = $snapshot['TongGia'] ?? null;
+
+        if (
+            !in_array($snapshotCurrency, ['GBP', 'VND'], true) ||
+            !is_numeric($snapshotAmount) ||
+            (float) $snapshotAmount <= 0 ||
+            !is_numeric($snapshotVnd) ||
+            (float) $snapshotVnd <= 0 ||
+            ($snapshot['TienTe'] ?? null) !== 'VND'
+        ) {
+            return response()->json([
+                'success' => false,
+                'error_code' => 'OFFER_SNAPSHOT_INVALID',
+                'message' => 'Snapshot không có dữ liệu giá hợp lệ. Vui lòng tìm chuyến mới.',
+            ], 409);
         }
 
         $contact = $request->input('contact');
@@ -263,146 +425,280 @@ class UserBookingController extends Controller
         $phone = $this->normalizePhone($contact['SDTLienHe']);
 
         if (!$phone) {
-            return response()->json(['success' => false, 'message' => 'Số điện thoại liên hệ không hợp lệ.'], 422);
+            return response()->json([
+                'success' => false,
+                'message' => 'Số điện thoại liên hệ không hợp lệ.',
+            ], 422);
         }
         $contact['SDTLienHe'] = $phone;
+
+        $duffelPassengers = [];
 
         foreach ($passengers as &$passenger) {
             $passenger['FamilyName'] = $this->normalizeName($passenger['FamilyName']);
             $passenger['GivenName'] = $this->normalizeName($passenger['GivenName']);
             $passenger['CCCD'] = trim($passenger['CCCD']);
             $passenger['QuocTich'] = trim($passenger['QuocTich']);
-            $passenger['HoTen'] = trim($passenger['FamilyName'] . ' ' . $passenger['GivenName']);
-        }
-        unset($passenger);
+            $passenger['HoTen'] = $passenger['FamilyName'] . ' ' . $passenger['GivenName'];
 
-        foreach ($passengers as $index => $passenger) {
-            if (!$this->isValidPassengerName($passenger['FamilyName']) || !$this->isValidPassengerName($passenger['GivenName'])) {
+            if (
+                !$this->isValidPassengerName($passenger['FamilyName']) ||
+                !$this->isValidPassengerName($passenger['GivenName'])
+            ) {
                 return response()->json([
                     'success' => false,
                     'message' => 'Họ hoặc tên hành khách không đúng định dạng.',
-                    'invalid_passenger' => $index + 1,
+                ], 422);
+            }
+
+            $familyNameDuffel = $this->toDuffelName($passenger['FamilyName']);
+            $givenNameDuffel = $this->toDuffelName($passenger['GivenName']);
+
+            if (
+                !$this->isValidDuffelName($familyNameDuffel) ||
+                !$this->isValidDuffelName($givenNameDuffel)
+            ) {
+                return response()->json([
+                    'success' => false,
+                    'error_code' => 'PASSENGER_NAME_NOT_SUPPORTED',
+                    'message' => 'Không thể chuyển họ tên hành khách sang định dạng Latin được Duffel hỗ trợ.',
+                ], 422);
+            }
+
+            $passenger['FamilyNameDuffel'] = $familyNameDuffel;
+            $passenger['GivenNameDuffel'] = $givenNameDuffel;
+
+            if (mb_strlen($passenger['CCCD'], 'UTF-8') > 20) {
+                return response()->json([
+                    'success' => false,
+                    'message' => 'Số CCCD/hộ chiếu không được vượt quá 20 ký tự.',
                 ], 422);
             }
         }
+        unset($passenger);
 
-        $identities = array_map(fn ($p) => strtoupper($p['CCCD']), $passengers);
+        $identities = array_map(
+            fn ($passenger) => strtoupper($passenger['CCCD']),
+            $passengers
+        );
+
         if (count($identities) !== count(array_unique($identities))) {
-            return response()->json(['success' => false, 'message' => 'Số CCCD/hộ chiếu không được trùng nhau.'], 422);
+            return response()->json([
+                'success' => false,
+                'message' => 'Số CCCD/hộ chiếu không được trùng nhau.',
+            ], 422);
         }
 
         $nameKeys = array_map(
-            fn ($p) => mb_strtolower($p['FamilyName'] . '|' . $p['GivenName'], 'UTF-8'),
+            fn ($passenger) => mb_strtolower(
+                $passenger['FamilyName'] . '|' . $passenger['GivenName'],
+                'UTF-8'
+            ),
             $passengers
         );
+
         if (count($nameKeys) !== count(array_unique($nameKeys))) {
-            return response()->json(['success' => false, 'message' => 'Có hành khách trùng cả họ và tên.'], 422);
-        }
-
-        $existingBooking = DB::table('DatVe')
-            ->where('MaNguoiDung', $user->MaNguoiDung)
-            ->where('MaOfferDuffel', $offerId)
-            ->where('TrangThai', 'ChoThanhToan')
-            ->exists();
-
-        if ($existingBooking) {
-            return response()->json(['success' => false, 'message' => 'Bạn đã có yêu cầu đặt chỗ cho Offer này.'], 409);
+            return response()->json([
+                'success' => false,
+                'message' => 'Có hành khách trùng cả họ và tên.',
+            ], 422);
         }
 
         $token = config('services.duffel.token');
-        $baseUrl = rtrim(config('services.duffel.base_url') ?? '', '/');
+        $baseUrl = rtrim((string) (config('services.duffel.base_url') ?? ''), '/');
 
         if (!$token || !$baseUrl) {
-            return response()->json(['success' => false, 'message' => 'Chưa cấu hình Duffel API.'], 500);
+            return response()->json([
+                'success' => false,
+                'error_code' => 'DUFFEL_NOT_CONFIGURED',
+                'message' => 'Chưa cấu hình Duffel API trên backend.',
+            ], 503);
         }
 
         try {
-            // Chỉ đọc Offer mới nhất để xác minh giá/hành trình.
-            // Không gọi POST /air/orders và không tạo Order HOLD trên Duffel.
-            $client = Http::withToken($token)
+            // Gọi GET Offer mới nhất. Không POST /air/orders, không tạo HOLD.
+            $offerResponse = Http::withToken($token)
                 ->acceptJson()
                 ->withHeaders(['Duffel-Version' => 'v2'])
                 ->connectTimeout(10)
-                ->timeout(30);
-
-            $offerResponse = $client->get($baseUrl . '/air/offers/' . rawurlencode($offerId));
+                ->timeout(30)
+                ->get($baseUrl . '/air/offers/' . rawurlencode($offerId));
 
             if (!$offerResponse->successful()) {
-                $errors = $offerResponse->json('errors') ?? [];
-                Log::warning('Duffel offer verification failed before internal booking', [
-                    'status' => $offerResponse->status(),
-                    'offer_id' => $offerId,
-                    'errors' => $errors,
-                    'request_id' => $offerResponse->json('meta.request_id'),
-                ]);
-
-                return response()->json([
-                    'success' => false,
-                    'error_code' => 'OFFER_NOT_VERIFIABLE',
-                    'message' => 'Duffel không còn cung cấp được Offer này để xác minh giá. Vui lòng tìm chuyến mới; DVMB Air không dùng giá cũ để thu tiền.',
-                ], 409);
+                return $this->offerVerificationFailure($offerResponse, $offerId);
             }
 
             $offer = $offerResponse->json('data');
-            if (!is_array($offer) || empty($offer['id']) || $offer['id'] !== $offerId) {
-                return response()->json(['success' => false, 'message' => 'Duffel không trả về Offer hợp lệ.'], 502);
+
+            if (
+                !is_array($offer) ||
+                empty($offer['id']) ||
+                (string) $offer['id'] !== $offerId
+            ) {
+                return response()->json([
+                    'success' => false,
+                    'error_code' => 'DUFFEL_INVALID_RESPONSE',
+                    'message' => 'Duffel không trả về đúng Offer đã chọn. Vui lòng tìm chuyến mới.',
+                ], 502);
             }
 
-            if (!empty($offer['expires_at'])) {
-                try {
-                    if (Carbon::parse($offer['expires_at'])->isPast()) {
-                        return response()->json([
-                            'success' => false,
-                            'error_code' => 'OFFER_EXPIRED',
-                            'message' => 'Offer đã hết hạn trước khi xác minh. Vui lòng tìm chuyến mới.',
-                        ], 409);
-                    }
-                } catch (Throwable $e) {
-                    return response()->json(['success' => false, 'message' => 'Không xác định được thời hạn Offer.'], 502);
+            $currentExpiry = $offer['expires_at'] ?? null;
+            if (!$currentExpiry) {
+                return response()->json([
+                    'success' => false,
+                    'error_code' => 'OFFER_EXPIRY_MISSING',
+                    'message' => 'Duffel không trả về thời hạn Offer hợp lệ. DVMB Air chưa tạo đơn.',
+                ], 502);
+            }
+
+            try {
+                if (Carbon::parse($currentExpiry)->isPast()) {
+                    return response()->json([
+                        'success' => false,
+                        'error_code' => 'OFFER_NO_LONGER_AVAILABLE',
+                        'message' => 'Offer đã hết hạn. Vui lòng tìm chuyến mới.',
+                    ], 409);
                 }
+            } catch (Throwable $e) {
+                return response()->json([
+                    'success' => false,
+                    'error_code' => 'OFFER_EXPIRY_INVALID',
+                    'message' => 'Không xác định được thời hạn Offer. DVMB Air chưa tạo đơn.',
+                ], 502);
             }
 
             if (($offer['passenger_identity_documents_required'] ?? false) === true) {
                 return response()->json([
                     'success' => false,
                     'error_code' => 'PASSPORT_DOCUMENT_REQUIRED',
-                    'message' => 'Offer yêu cầu giấy tờ hộ chiếu chưa có trong biểu mẫu hiện tại.',
+                    'message' => 'Offer yêu cầu dữ liệu giấy tờ bổ sung chưa có trong biểu mẫu hiện tại.',
                 ], 422);
             }
 
             $currency = strtoupper(trim((string) ($offer['total_currency'] ?? '')));
             $amount = $offer['total_amount'] ?? null;
-            if (!in_array($currency, ['GBP', 'VND'], true) || !is_numeric($amount) || (float) $amount <= 0) {
-                return response()->json(['success' => false, 'message' => 'Duffel không trả về tổng giá hợp lệ hoặc loại tiền chưa hỗ trợ.'], 502);
+
+            if (
+                !in_array($currency, ['GBP', 'VND'], true) ||
+                !is_numeric($amount) ||
+                (float) $amount <= 0
+            ) {
+                return response()->json([
+                    'success' => false,
+                    'error_code' => 'DUFFEL_PRICE_INVALID',
+                    'message' => 'Duffel không trả về tổng giá hợp lệ hoặc loại tiền chưa được hỗ trợ.',
+                ], 502);
             }
 
             $offerPassengers = $offer['passengers'] ?? [];
-            if (!is_array($offerPassengers) || count($offerPassengers) !== $passengerCount) {
-                return response()->json(['success' => false, 'message' => 'Số lượng hành khách không khớp với Offer. Vui lòng tìm chuyến lại đúng số khách.'], 409);
+            if (
+                !is_array($offerPassengers) ||
+                count($offerPassengers) !== $passengerCount
+            ) {
+                return response()->json([
+                    'success' => false,
+                    'error_code' => 'OFFER_PASSENGER_MISMATCH',
+                    'message' => 'Số lượng hành khách không khớp với Offer. Vui lòng tìm chuyến mới đúng số khách.',
+                ], 409);
             }
 
             $departureAt = data_get($offer, 'slices.0.segments.0.departing_at');
             if (!$departureAt) {
-                return response()->json(['success' => false, 'message' => 'Offer không có ngày khởi hành hợp lệ.'], 502);
+                return response()->json([
+                    'success' => false,
+                    'error_code' => 'OFFER_ITINERARY_INVALID',
+                    'message' => 'Offer không có ngày khởi hành hợp lệ.',
+                ], 502);
             }
+
             $departureDate = Carbon::parse($departureAt)->startOfDay();
 
             foreach ($passengers as $index => $passenger) {
-                $birthDate = Carbon::createFromFormat('Y-m-d', $passenger['NgaySinh'])->startOfDay();
-                if ($birthDate->greaterThanOrEqualTo($departureDate) || $birthDate->diffInYears($departureDate) < 18) {
+                $birthDate = Carbon::createFromFormat(
+                    'Y-m-d',
+                    $passenger['NgaySinh']
+                )->startOfDay();
+
+                if (
+                    $birthDate->greaterThanOrEqualTo($departureDate) ||
+                    $birthDate->diffInYears($departureDate) < 18 ||
+                    $birthDate->diffInYears($departureDate) > 120
+                ) {
                     return response()->json([
                         'success' => false,
-                        'message' => 'Luồng đặt vé hiện chỉ hỗ trợ hành khách từ đủ 18 tuổi tại ngày khởi hành.',
+                        'error_code' => 'PASSENGER_AGE_INVALID',
+                        'message' => 'Luồng đặt vé hiện chỉ hỗ trợ hành khách từ đủ 18 đến 120 tuổi tại ngày khởi hành.',
                         'invalid_passenger' => $index + 1,
                     ], 422);
                 }
             }
 
+            // So sánh giá gốc mới lấy từ Duffel với snapshot có chữ ký.
+            // Không dùng snapshot để tạo đơn nếu GET Offer không thành công.
+            $currentOriginalAmount = round((float) $amount, 2);
+            $quotedOriginalAmount = round((float) $snapshotAmount, 2);
+
+            if (
+                $currency !== $snapshotCurrency ||
+                abs($currentOriginalAmount - $quotedOriginalAmount) > 0.009
+            ) {
+                return response()->json([
+                    'success' => false,
+                    'error_code' => 'OFFER_PRICE_CHANGED',
+                    'message' => 'Giá Offer đã thay đổi kể từ lúc bạn chọn chuyến. DVMB Air chưa tạo đơn hoặc thu tiền. Vui lòng tìm chuyến mới để xem giá hiện tại.',
+                    'data' => [
+                        'previous_amount' => $quotedOriginalAmount,
+                        'previous_currency' => $snapshotCurrency,
+                        'current_amount' => $currentOriginalAmount,
+                        'current_currency' => $currency,
+                    ],
+                ], 409);
+            }
+
             $conversion = $this->convertToVnd((float) $amount, $currency);
             $totalVnd = (int) $conversion['converted_amount'];
+
             if ($totalVnd <= 0 || $totalVnd > 999999999999) {
                 throw new RuntimeException('Tổng tiền VND vượt giới hạn lưu trữ.');
             }
+
+            $quotedVnd = (int) round((float) $snapshotVnd);
+            if ($totalVnd !== $quotedVnd) {
+                return response()->json([
+                    'success' => false,
+                    'error_code' => 'OFFER_PRICE_CHANGED',
+                    'message' => 'Tổng tiền quy đổi sang VND đã thay đổi. DVMB Air chưa tạo đơn hoặc thu tiền. Vui lòng tìm chuyến mới.',
+                    'data' => [
+                        'previous_amount' => $quotedVnd,
+                        'previous_currency' => 'VND',
+                        'current_amount' => $totalVnd,
+                        'current_currency' => 'VND',
+                    ],
+                ], 409);
+            }
+
+            $existingBooking = DB::table('DatVe')
+                ->where('MaNguoiDung', $user->MaNguoiDung)
+                ->where('MaOfferDuffel', $offerId)
+                ->where('TrangThai', 'ChoThanhToan')
+                ->first();
+
+            if ($existingBooking) {
+                return response()->json([
+                    'success' => false,
+                    'error_code' => 'BOOKING_ALREADY_EXISTS',
+                    'message' => 'Bạn đã có yêu cầu đặt chỗ chưa thanh toán cho Offer này. Hãy mở lịch sử đặt vé để tiếp tục hoặc kiểm tra đơn hiện tại.',
+                    'booking_id' => $existingBooking->MaDatVe,
+                ], 409);
+            }
+
+            $duffelNameData = array_map(
+                fn ($passenger) => [
+                    'FamilyName' => $passenger['FamilyNameDuffel'],
+                    'GivenName' => $passenger['GivenNameDuffel'],
+                ],
+                $passengers
+            );
 
             $journeyData = [
                 'LoaiDuLieu' => 'YeuCauDatChoNoiBo',
@@ -421,19 +717,30 @@ class UserBookingController extends Controller
                 'ThoiGianCapNhatTyGia' => $conversion['rate_updated_at'],
                 'TyGiaDuPhong' => $conversion['is_stale'],
                 'SoLuongHanhKhach' => $passengerCount,
+                'XacMinhGiaLuc' => now()->toIso8601String(),
+                'OfferExpiresAt' => $currentExpiry,
+                'HanhKhachDuffel' => $duffelNameData,
                 'DuLieuOffer' => $offer,
             ];
 
-            $saved = $this->saveBooking(
+            $savedBooking = $this->saveBooking(
                 $user,
                 $contact,
                 $passengers,
                 $offerId,
                 $totalVnd,
-                $journeyData,
-                null,
-                'DVMB_NOI_BO'
+                $journeyData
             );
+
+            Log::info('Internal booking created after Duffel offer verification', [
+                'booking_id' => $savedBooking->MaDatVe,
+                'user_id' => $user->MaNguoiDung,
+                'offer_id' => $offerId,
+                'amount_vnd' => $totalVnd,
+                'passenger_count' => $passengerCount,
+                'duffel_order_created' => false,
+                'hold_created' => false,
+            ]);
 
             return response()->json([
                 'success' => true,
@@ -441,8 +748,8 @@ class UserBookingController extends Controller
                 'DaXacMinhGia' => true,
                 'DaXacNhanHang' => false,
                 'DaGiuCho' => false,
-                'message' => 'Đã tạo yêu cầu đặt chỗ nội bộ và xác minh giá mới nhất từ Duffel. Chưa có Order Duffel, hãng chưa xác nhận chuyến và chưa giữ chỗ.',
-                'data' => $saved['booking'],
+                'message' => 'Đã xác minh Offer và tạo yêu cầu đặt chỗ nội bộ. Chưa có Order Duffel, hãng chưa xác nhận chuyến và chưa giữ chỗ.',
+                'data' => $this->publicBookingData($savedBooking),
                 'currency_info' => [
                     'original_amount' => $conversion['original_amount'],
                     'original_currency' => $conversion['original_currency'],
@@ -454,8 +761,8 @@ class UserBookingController extends Controller
                     'is_stale' => $conversion['is_stale'],
                 ],
             ], 201);
-        } catch (Throwable $e) {
-            Log::error('Internal booking creation failed', [
+        } catch (RuntimeException $e) {
+            Log::warning('Internal booking validation or conversion failed', [
                 'message' => $e->getMessage(),
                 'offer_id' => $offerId,
                 'user_id' => $user->MaNguoiDung,
@@ -463,10 +770,23 @@ class UserBookingController extends Controller
 
             return response()->json([
                 'success' => false,
-                'message' => $e instanceof RuntimeException
-                    ? $e->getMessage()
-                    : 'Không thể xác minh giá và tạo yêu cầu đặt chỗ nội bộ.',
+                'error_code' => 'INTERNAL_BOOKING_VALIDATION_FAILED',
+                'message' => $e->getMessage(),
             ], 422);
+        } catch (Throwable $e) {
+            Log::error('Internal booking creation failed', [
+                'message' => $e->getMessage(),
+                'file' => $e->getFile(),
+                'line' => $e->getLine(),
+                'offer_id' => $offerId,
+                'user_id' => $user->MaNguoiDung,
+            ]);
+
+            return response()->json([
+                'success' => false,
+                'error_code' => 'INTERNAL_BOOKING_ERROR',
+                'message' => 'Không thể tạo yêu cầu đặt chỗ nội bộ. DVMB Air chưa thu tiền.',
+            ], 500);
         }
     }
 
@@ -475,17 +795,33 @@ class UserBookingController extends Controller
         $user = $request->user();
 
         if (!$user || $user->VaiTro !== 'KhachHang') {
-            return response()->json(['success' => false, 'message' => 'Bạn không có quyền truy cập chức năng này.'], 403);
+            return response()->json([
+                'success' => false,
+                'message' => 'Bạn không có quyền truy cập chức năng này.',
+            ], 403);
         }
 
         $latestPayments = DB::table('ThanhToan')
             ->select('MaDatVe')
-            ->selectRaw('MAX(' . DB::connection()->getQueryGrammar()->wrap('MaThanhToan') . ') as latest_ma_thanh_toan')
+            ->selectRaw(
+                'MAX(' .
+                DB::connection()->getQueryGrammar()->wrap('MaThanhToan') .
+                ') as latest_ma_thanh_toan'
+            )
             ->groupBy('MaDatVe');
 
         $bookings = DB::table('DatVe as dv')
-            ->leftJoinSub($latestPayments, 'latest_tt', fn ($join) => $join->on('latest_tt.MaDatVe', '=', 'dv.MaDatVe'))
-            ->leftJoin('ThanhToan as tt', 'tt.MaThanhToan', '=', 'latest_tt.latest_ma_thanh_toan')
+            ->leftJoinSub(
+                $latestPayments,
+                'latest_tt',
+                fn ($join) => $join->on('latest_tt.MaDatVe', '=', 'dv.MaDatVe')
+            )
+            ->leftJoin(
+                'ThanhToan as tt',
+                'tt.MaThanhToan',
+                '=',
+                'latest_tt.latest_ma_thanh_toan'
+            )
             ->where('dv.MaNguoiDung', $user->MaNguoiDung)
             ->select([
                 'dv.MaDatVe', 'dv.MaDatCho', 'dv.MaNguoiDung', 'dv.NgayDat',
@@ -496,14 +832,69 @@ class UserBookingController extends Controller
                 'tt.SoTien as SoTienThanhToan', 'tt.TrangThai as TrangThaiThanhToan',
                 'tt.MaGiaoDich as MaGiaoDichThanhToan', 'tt.NgayThanhToan',
             ])
-            ->selectSub(DB::table('booking_cancellations')->select('id')->whereColumn('booking_id', 'dv.MaDatVe')->orderByDesc('id')->limit(1), 'CancellationId')
-            ->selectSub(DB::table('booking_cancellations')->select('status')->whereColumn('booking_id', 'dv.MaDatVe')->orderByDesc('id')->limit(1), 'CancellationStatus')
-            ->selectSub(DB::table('booking_cancellations')->select('refund_amount')->whereColumn('booking_id', 'dv.MaDatVe')->orderByDesc('id')->limit(1), 'CancellationRefundAmount')
-            ->selectSub(DB::table('booking_cancellations')->select('refund_currency')->whereColumn('booking_id', 'dv.MaDatVe')->orderByDesc('id')->limit(1), 'CancellationRefundCurrency')
-            ->selectSub(DB::table('booking_cancellations')->select('refund_to')->whereColumn('booking_id', 'dv.MaDatVe')->orderByDesc('id')->limit(1), 'CancellationRefundTo')
-            ->selectSub(DB::table('booking_cancellations')->select('expires_at')->whereColumn('booking_id', 'dv.MaDatVe')->orderByDesc('id')->limit(1), 'CancellationExpiresAt')
-            ->selectSub(DB::table('booking_refund_requests')->select('status')->whereColumn('booking_id', 'dv.MaDatVe')->orderByDesc('id')->limit(1), 'RefundStatus')
-            ->selectSub(DB::table('VeDienTu as vdt')->join('ChiTietDatVe as ct', 'vdt.MaChiTiet', '=', 'ct.MaChiTiet')->selectRaw('COUNT(*)')->whereColumn('ct.MaDatVe', 'dv.MaDatVe'), 'SoLuongVeDienTu')
+            ->selectSub(
+                DB::table('booking_cancellations')
+                    ->select('id')
+                    ->whereColumn('booking_id', 'dv.MaDatVe')
+                    ->orderByDesc('id')
+                    ->limit(1),
+                'CancellationId'
+            )
+            ->selectSub(
+                DB::table('booking_cancellations')
+                    ->select('status')
+                    ->whereColumn('booking_id', 'dv.MaDatVe')
+                    ->orderByDesc('id')
+                    ->limit(1),
+                'CancellationStatus'
+            )
+            ->selectSub(
+                DB::table('booking_cancellations')
+                    ->select('refund_amount')
+                    ->whereColumn('booking_id', 'dv.MaDatVe')
+                    ->orderByDesc('id')
+                    ->limit(1),
+                'CancellationRefundAmount'
+            )
+            ->selectSub(
+                DB::table('booking_cancellations')
+                    ->select('refund_currency')
+                    ->whereColumn('booking_id', 'dv.MaDatVe')
+                    ->orderByDesc('id')
+                    ->limit(1),
+                'CancellationRefundCurrency'
+            )
+            ->selectSub(
+                DB::table('booking_cancellations')
+                    ->select('refund_to')
+                    ->whereColumn('booking_id', 'dv.MaDatVe')
+                    ->orderByDesc('id')
+                    ->limit(1),
+                'CancellationRefundTo'
+            )
+            ->selectSub(
+                DB::table('booking_cancellations')
+                    ->select('expires_at')
+                    ->whereColumn('booking_id', 'dv.MaDatVe')
+                    ->orderByDesc('id')
+                    ->limit(1),
+                'CancellationExpiresAt'
+            )
+            ->selectSub(
+                DB::table('booking_refund_requests')
+                    ->select('status')
+                    ->whereColumn('booking_id', 'dv.MaDatVe')
+                    ->orderByDesc('id')
+                    ->limit(1),
+                'RefundStatus'
+            )
+            ->selectSub(
+                DB::table('VeDienTu as vdt')
+                    ->join('ChiTietDatVe as ct', 'vdt.MaChiTiet', '=', 'ct.MaChiTiet')
+                    ->selectRaw('COUNT(*)')
+                    ->whereColumn('ct.MaDatVe', 'dv.MaDatVe'),
+                'SoLuongVeDienTu'
+            )
             ->orderByDesc('dv.NgayDat')
             ->orderByDesc('dv.MaDatVe')
             ->get();
@@ -513,7 +904,14 @@ class UserBookingController extends Controller
         $passengersByBooking = DB::table('ChiTietDatVe as ct')
             ->join('HanhKhach as hk', 'ct.MaHanhKhach', '=', 'hk.MaHanhKhach')
             ->whereIn('ct.MaDatVe', $bookingIds)
-            ->select(['ct.MaDatVe', 'hk.MaHanhKhach', 'hk.HoTen', 'hk.NgaySinh', 'hk.GioiTinh', 'hk.QuocTich'])
+            ->select([
+                'ct.MaDatVe',
+                'hk.MaHanhKhach',
+                'hk.HoTen',
+                'hk.NgaySinh',
+                'hk.GioiTinh',
+                'hk.QuocTich',
+            ])
             ->get()
             ->groupBy('MaDatVe');
 
@@ -521,6 +919,7 @@ class UserBookingController extends Controller
             $item = (array) $booking;
             $journey = json_decode((string) ($item['DuLieuHanhTrinh'] ?? ''), true);
             unset($item['DuLieuHanhTrinh']);
+
             $journey = is_array($journey) ? $journey : [];
             $isInternal = ($journey['LoaiDuLieu'] ?? '') === 'YeuCauDatChoNoiBo';
 
@@ -530,7 +929,10 @@ class UserBookingController extends Controller
             }
 
             $item['HanhTrinh'] = array_map(function ($slice) {
-                $segments = array_values(array_filter($slice['segments'] ?? [], 'is_array'));
+                $segments = array_values(array_filter(
+                    $slice['segments'] ?? [],
+                    'is_array'
+                ));
                 $first = $segments[0] ?? [];
                 $last = $segments ? $segments[count($segments) - 1] : [];
 
@@ -542,8 +944,12 @@ class UserBookingController extends Controller
                         'TenSanBayDi' => $segment['origin']['name'] ?? null,
                         'IATADen' => $segment['destination']['iata_code'] ?? null,
                         'TenSanBayDen' => $segment['destination']['name'] ?? null,
-                        'TenHang' => $segment['marketing_carrier']['name'] ?? $segment['operating_carrier']['name'] ?? null,
-                        'SoHieuChuyenBay' => $segment['marketing_carrier_flight_number'] ?? $segment['operating_carrier_flight_number'] ?? null,
+                        'TenHang' => $segment['marketing_carrier']['name']
+                            ?? $segment['operating_carrier']['name']
+                            ?? null,
+                        'SoHieuChuyenBay' => $segment['marketing_carrier_flight_number']
+                            ?? $segment['operating_carrier_flight_number']
+                            ?? null,
                     ];
                 }, $segments);
 
@@ -566,13 +972,20 @@ class UserBookingController extends Controller
             ];
 
             $item['CanXacNhanThuCong'] = $isInternal;
-            $item['DaXacMinhGia'] = (($journey['DaXacMinhGia'] ?? false) === true);
-            $item['TrangThaiXacMinh'] = $isInternal ? 'DaXacMinhGia_ChoHangXacNhan' : 'DaXacMinh';
-            $item['DaXacNhanHang'] = (($journey['DaXacNhanHang'] ?? false) === true);
-            $item['DaGiuCho'] = (($journey['DaGiuCho'] ?? false) === true);
-            $item['CoTheThanhToan'] = $isInternal && $item['DaXacMinhGia'] && $item['TrangThai'] === 'ChoThanhToan';
+            $item['DaXacMinhGia'] = ($journey['DaXacMinhGia'] ?? false) === true;
+            $item['TrangThaiXacMinh'] = $isInternal
+                ? 'DaXacMinhGia_ChoHangXacNhan'
+                : 'DaXacMinh';
+            $item['DaXacNhanHang'] = ($journey['DaXacNhanHang'] ?? false) === true;
+            $item['DaGiuCho'] = ($journey['DaGiuCho'] ?? false) === true;
+            $item['CoTheThanhToan'] =
+                $isInternal &&
+                $item['DaXacMinhGia'] &&
+                $item['TrangThai'] === 'ChoThanhToan';
 
-            $item['HanhKhach'] = $passengersByBooking->get($booking->MaDatVe, collect())->values();
+            $item['HanhKhach'] = $passengersByBooking
+                ->get($booking->MaDatVe, collect())
+                ->values();
 
             return $item;
         });
@@ -590,7 +1003,10 @@ class UserBookingController extends Controller
         $user = $request->user();
 
         if (!$user || $user->VaiTro !== 'KhachHang') {
-            return response()->json(['success' => false, 'message' => 'Bạn không có quyền truy cập chức năng này.'], 403);
+            return response()->json([
+                'success' => false,
+                'message' => 'Bạn không có quyền truy cập chức năng này.',
+            ], 403);
         }
 
         $tickets = DB::table('VeDienTu as vdt')
