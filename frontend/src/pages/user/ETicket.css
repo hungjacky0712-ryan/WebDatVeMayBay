@@ -1,1 +1,240 @@
-﻿.user-eticket{min-height:60vh}.ticket-empty{max-width:650px}.ticket-empty p{color:#66758a;line-height:1.7}.ticket-empty button{margin-top:12px}
+.user-eticket {
+  min-height: 60vh;
+  padding: 34px 5%;
+  background: #f3f6fb;
+  color: #172b4d;
+}
+
+.eticket-header {
+  max-width: 1200px;
+  margin: 0 auto 25px;
+}
+
+.eticket-header > span {
+  color: #087ee5;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1.2px;
+}
+
+.eticket-header h1 {
+  margin: 9px 0;
+  color: #123b70;
+  font-size: 29px;
+}
+
+.eticket-header p,
+.ticket-message {
+  color: #718096;
+  line-height: 1.6;
+}
+
+.ticket-list {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 20px;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+
+.ticket-card {
+  padding: 24px;
+  border: 1px solid #e0e8f2;
+  border-radius: 14px;
+  background: #fff;
+  box-shadow: 0 7px 24px rgba(16, 43, 80, 0.06);
+}
+
+.ticket-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid #e9eef5;
+  color: #123b70;
+}
+
+.ticket-top strong {
+  font-size: 18px;
+  letter-spacing: 1px;
+}
+
+.ticket-top span {
+  color: #087ee5;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  text-align: right;
+}
+
+.ticket-card h2 {
+  margin: 17px 0 12px;
+  color: #123b70;
+}
+
+.ticket-card p {
+  color: #52657c;
+  line-height: 1.55;
+}
+
+.ticket-card--internal {
+  border-top: 4px solid #087ee5;
+}
+
+.internal-ticket-layout {
+  display: grid;
+  grid-template-columns: 340px minmax(0, 1fr);
+  gap: 24px;
+  align-items: center;
+  padding: 22px 0;
+}
+
+.internal-ticket-qr {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 16px;
+  border: 1px solid #e4ebf4;
+  border-radius: 11px;
+  background: #fbfdff;
+}
+
+.internal-ticket-qr strong {
+  color: #123b70;
+  letter-spacing: 1.2px;
+}
+
+.internal-ticket-qr small {
+  color: #8290a3;
+  font-size: 11px;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.internal-ticket-label {
+  color: #087ee5;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.internal-ticket-details h2 {
+  margin: 8px 0 15px;
+  font-size: 24px;
+}
+
+.internal-ticket-details p {
+  margin: 8px 0;
+  overflow-wrap: anywhere;
+}
+
+.internal-ticket-section {
+  margin-top: 12px;
+  padding-top: 16px;
+  border-top: 1px solid #e9eef5;
+}
+
+.internal-ticket-section h3 {
+  margin: 0 0 12px;
+  color: #174a80;
+  font-size: 16px;
+}
+
+.internal-ticket-section ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 9px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.internal-ticket-section li {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 13px;
+  border-radius: 8px;
+  background: #f5f8fc;
+  color: #52657c;
+}
+
+.internal-ticket-section li small {
+  white-space: nowrap;
+}
+
+.internal-itinerary-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.internal-itinerary-list article,
+.airline-ticket-journey {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 13px;
+  border: 1px solid #e4ebf4;
+  border-radius: 8px;
+  color: #52657c;
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.internal-itinerary-list strong,
+.airline-ticket-journey strong {
+  color: #123b70;
+}
+
+.internal-ticket-warning {
+  margin-top: 18px;
+  padding: 13px 15px;
+  border-left: 3px solid #d28b20;
+  border-radius: 7px;
+  background: #fff8e9;
+  color: #79561d;
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.ticket-empty {
+  max-width: 650px;
+  margin: 25px auto;
+  padding: 28px;
+  border-radius: 12px;
+  background: #fff;
+}
+
+.ticket-empty p {
+  color: #66758a;
+  line-height: 1.7;
+}
+
+.ticket-empty button {
+  margin-top: 12px;
+  padding: 10px 15px;
+  border: 0;
+  border-radius: 7px;
+  background: #087ee5;
+  color: #fff;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.ticket-error {
+  max-width: 1200px;
+  margin: 10px auto;
+  color: #a52a2a;
+}
+
+@media (max-width: 760px) {
+  .user-eticket { padding: 22px 4%; }
+  .internal-ticket-layout { grid-template-columns: 1fr; }
+  .internal-ticket-section ul,
+  .internal-itinerary-list { grid-template-columns: 1fr; }
+  .ticket-card { padding: 17px; }
+  .eticket-header h1 { font-size: 24px; }
+}

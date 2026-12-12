@@ -416,6 +416,11 @@ Route::middleware('auth:sanctum')->group(function () {
         |--------------------------------------------------------------------------
         */
 
+        Route::get('/admin/dashboard-stats', [
+            DatVeController::class,
+            'statistics',
+        ]);
+
         Route::get('/datve', [
             DatVeController::class,
             'index',
@@ -433,6 +438,11 @@ Route::middleware('auth:sanctum')->group(function () {
         Route::post('/datve/{id}/issue-tickets', [
             DuffelTicketIssuanceController::class,
             'issue',
+        ])->whereNumber('id');
+
+        Route::post('/datve/{id}/issue-qr', [
+            DatVeController::class,
+            'issueBookingQr',
         ])->whereNumber('id');
 
 

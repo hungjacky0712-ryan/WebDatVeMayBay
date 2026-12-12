@@ -1,8 +1,60 @@
+import { useEffect, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import "./AdminDashboard.css";
 
+const API_BASE = (
+  import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000"
+).replace(/\/$/, "");
+
 function AdminDashboard() {
   const navigate = useNavigate();
+  const [statistics, setStatistics] = useState(null);
+  const [statisticsLoading, setStatisticsLoading] = useState(true);
+  const [statisticsError, setStatisticsError] = useState("");
+
+  useEffect(() => {
+    let active = true;
+
+    const loadStatistics = async () => {
+      setStatisticsLoading(true);
+      setStatisticsError("");
+
+      try {
+        const token = sessionStorage.getItem("admin_token");
+        const response = await fetch(`${API_BASE}/api/admin/dashboard-stats`, {
+          headers: {
+            Accept: "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
+          },
+        });
+        const result = await response.json().catch(() => ({}));
+
+        if (!response.ok || !result.success) {
+          throw new Error(
+            result.message || `Không tải được thống kê (${response.status}).`
+          );
+        }
+
+        if (active) setStatistics(result.data || {});
+      } catch (error) {
+        if (active) {
+          setStatisticsError(error.message || "Không tải được thống kê.");
+        }
+      } finally {
+        if (active) setStatisticsLoading(false);
+      }
+    };
+
+    loadStatistics();
+    return () => { active = false; };
+  }, []);
+
+  const statisticCards = [
+    { label: "Tổng đơn đặt vé", field: "tongDonDatVe", hint: "Số đơn đặt vé trong hệ thống" },
+    { label: "Đơn đã xác nhận", field: "donDaXacNhan", hint: "Trạng thái DaXacNhan hoặc HoanThanh" },
+    { label: "Chờ xác nhận", field: "choXacNhan", hint: "Đã thanh toán, đang chờ Admin xử lý" },
+    { label: "QR nội bộ đã phát hành", field: "qrNoiBoDaPhatHanh", hint: "Số đơn nội bộ có bản ghi QR" },
+  ];
 
   const menuItems = [
     {
@@ -81,6 +133,37 @@ function AdminDashboard() {
             </p>
           </div>
         </div>
+
+        <section className="dashboard-statistics" aria-label="Thống kê đặt vé">
+          <div className="dashboard-statistics-heading">
+            <div>
+              <h2>Thống kê đặt vé</h2>
+              <p>Dữ liệu tổng hợp trực tiếp từ cơ sở dữ liệu.</p>
+            </div>
+            {statisticsLoading && <span>Đang cập nhật...</span>}
+          </div>
+
+          {statisticsError && (
+            <p className="dashboard-statistics-error">{statisticsError}</p>
+          )}
+
+          <div className="dashboard-statistics-grid">
+            {statisticCards.map((item) => (
+              <article className="dashboard-stat-card" key={item.field}>
+                <span>{item.label}</span>
+                <strong>
+                  {statistics?.[item.field] == null
+                    ? (statisticsLoading ? "—" : "0")
+                    : Number(statistics[item.field]).toLocaleString("vi-VN")}
+                </strong>
+                <small>{item.hint}</small>
+              </article>
+            ))}
+          </div>
+          <p className="dashboard-statistics-note">
+            Thống kê tính theo mã đơn đặt vé, không cộng số hành khách hoặc chặng bay.
+          </p>
+        </section>
 
         <div className="dashboard-section-title">
           <div>

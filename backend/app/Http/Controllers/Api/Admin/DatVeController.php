@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 
 class DatVeController extends Controller
 {
@@ -176,14 +177,260 @@ class DatVeController extends Controller
             ->orderByDesc('NgayThanhToan')
             ->get();
 
+        $qrConfirmation = DB::table('QRXacNhanDatVe')
+            ->where('MaDatVe', $id)
+            ->select([
+                'MaQR',
+                'MaDatVe',
+                'MaXacNhan',
+                'DuLieuQR',
+                'NgayPhatHanh',
+            ])
+            ->first();
+
         return response()->json([
             'success' => true,
             'data' => [
                 'booking' => $booking,
                 'details' => $details,
                 'payments' => $payments,
+                'qr_confirmation' => $qrConfirmation,
             ],
         ]);
+    }
+
+    /**
+     * Thống kê đơn đặt vé dành cho Admin.
+     * Mỗi MaDatVe chỉ được tính là một đơn, không đếm hành khách/chặng bay.
+     */
+    public function statistics()
+    {
+        $bookings = DB::table('DatVe');
+
+        return response()->json([
+            'success' => true,
+            'data' => [
+                'tongDonDatVe' => (clone $bookings)->count('MaDatVe'),
+                'donDaXacNhan' => (clone $bookings)
+                    ->whereIn('TrangThai', ['DaXacNhan', 'HoanThanh'])
+                    ->count('MaDatVe'),
+                'choXacNhan' => (clone $bookings)
+                    ->where('TrangThai', 'ChoXacNhan')
+                    ->count('MaDatVe'),
+                'choThanhToan' => (clone $bookings)
+                    ->where('TrangThai', 'ChoThanhToan')
+                    ->count('MaDatVe'),
+                'qrNoiBoDaPhatHanh' => DB::table('QRXacNhanDatVe as qr')
+                    ->join('DatVe as dv', 'dv.MaDatVe', '=', 'qr.MaDatVe')
+                    ->where('dv.NguonDatVe', 'DVMB_NOI_BO')
+                    ->count('qr.MaDatVe'),
+            ],
+        ]);
+    }
+
+    /**
+     * Phát hành một QR xác nhận nội bộ cho toàn bộ đơn DVMB_NOI_BO.
+     * QR chỉ xác nhận quy trình nội bộ; không phải vé hãng hoặc xác nhận giữ chỗ.
+     * Việc lưu QR và chuyển trạng thái được thực hiện trong cùng transaction.
+     */
+    public function issueBookingQr(Request $request, int $id)
+    {
+        try {
+            $result = DB::transaction(function () use ($request, $id) {
+                $booking = DB::table('DatVe')
+                    ->where('MaDatVe', $id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if (!$booking) {
+                    throw new \RuntimeException('Không tìm thấy đơn đặt vé.');
+                }
+
+                if ($booking->NguonDatVe !== 'DVMB_NOI_BO') {
+                    throw new \RuntimeException(
+                        'QR xác nhận nội bộ chỉ áp dụng cho đơn DVMB Air nội bộ; đơn Duffel dùng luồng phát hành vé riêng.'
+                    );
+                }
+
+                $journey = json_decode((string) ($booking->DuLieuHanhTrinh ?? ''), true);
+                $journey = is_array($journey) ? $journey : [];
+                if (($journey['LoaiDuLieu'] ?? '') !== 'YeuCauDatChoNoiBo') {
+                    throw new \RuntimeException(
+                        'Dữ liệu hành trình không phải yêu cầu đặt chỗ nội bộ hợp lệ.'
+                    );
+                }
+
+                if (!in_array($booking->TrangThai, ['ChoXacNhan', 'DaXacNhan'], true)) {
+                    throw new \RuntimeException(
+                        'Chỉ phát hành QR cho đơn đã được xác nhận thanh toán và đang chờ xác nhận hoặc đã xác nhận.'
+                    );
+                }
+
+                $paid = DB::table('ThanhToan')
+                    ->where('MaDatVe', $id)
+                    ->where('TrangThai', 'DaThanhToan')
+                    ->exists();
+
+                if (!$paid) {
+                    throw new \RuntimeException(
+                        'Chỉ được phát hành QR sau khi thanh toán đã ở trạng thái DaThanhToan.'
+                    );
+                }
+
+                $existing = DB::table('QRXacNhanDatVe')
+                    ->where('MaDatVe', $id)
+                    ->lockForUpdate()
+                    ->first();
+
+                if ($existing) {
+                    // Sửa trạng thái cho các bản ghi QR đã có trước đó nhưng chưa đồng bộ.
+                    if ($booking->TrangThai === 'ChoXacNhan') {
+                        DB::table('DatVe')
+                            ->where('MaDatVe', $id)
+                            ->where('TrangThai', 'ChoXacNhan')
+                            ->update(['TrangThai' => 'DaXacNhan']);
+                    }
+
+                    return [
+                        'created' => false,
+                        'MaXacNhan' => $existing->MaXacNhan,
+                        'NgayPhatHanh' => $existing->NgayPhatHanh,
+                    ];
+                }
+
+                $passengers = DB::table('ChiTietDatVe as ct')
+                    ->leftJoin('HanhKhach as hk', 'ct.MaHanhKhach', '=', 'hk.MaHanhKhach')
+                    ->where('ct.MaDatVe', $id)
+                    ->orderBy('ct.MaChiTiet')
+                    ->get(['hk.HoTen', 'ct.SoGhe']);
+
+                if ($passengers->isEmpty()) {
+                    throw new \RuntimeException(
+                        'Đơn chưa có thông tin hành khách để phát hành QR.'
+                    );
+                }
+
+                $slices = data_get($journey, 'DuLieuOrder.slices')
+                    ?: data_get($journey, 'DuLieuOffer.slices')
+                    ?: data_get($journey, 'DuLieuSnapshot.slices')
+                    ?: data_get($journey, 'DuLieuSnapshot.DuLieuOffer.slices')
+                    ?: data_get($journey, 'slices', []);
+
+                $itinerary = [];
+                foreach ((array) $slices as $slice) {
+                    foreach ((array) data_get($slice, 'segments', []) as $segment) {
+                        $itinerary[] = [
+                            'flight' => data_get($segment, 'marketing_carrier_flight_number')
+                                ?: data_get($segment, 'operating_carrier_flight_number'),
+                            'airline' => data_get($segment, 'operating_carrier.name')
+                                ?: data_get($segment, 'marketing_carrier.name'),
+                            'from' => data_get($segment, 'origin.iata_code'),
+                            'from_name' => data_get($segment, 'origin.name'),
+                            'to' => data_get($segment, 'destination.iata_code'),
+                            'to_name' => data_get($segment, 'destination.name'),
+                            'departure' => data_get($segment, 'departing_at'),
+                            'arrival' => data_get($segment, 'arriving_at'),
+                        ];
+                    }
+                }
+
+                do {
+                    $confirmationCode = Str::upper(Str::random(12));
+                } while (DB::table('QRXacNhanDatVe')
+                    ->where('MaXacNhan', $confirmationCode)
+                    ->exists());
+                $issuedAt = now();
+                $bookerName = DB::table('NguoiDung')
+                    ->where('MaNguoiDung', $booking->MaNguoiDung)
+                    ->value('HoTen');
+
+                // Không đưa CCCD, ngày sinh, email hoặc số điện thoại vào QR công khai.
+                $data = [
+                    'type' => 'DVMB_AIR_BOOKING_CONFIRMATION',
+                    'version' => 1,
+                    'label' => 'Xác nhận đặt chỗ nội bộ DVMB Air - không phải vé hãng hàng không',
+                    'confirmation_code' => $confirmationCode,
+                    'booking_id' => (int) $booking->MaDatVe,
+                    'booking_reference' => (string) $booking->MaDatCho,
+                    'booking_date' => $booking->NgayDat,
+                    'issued_at' => $issuedAt->toIso8601String(),
+                    'booker_name' => (string) ($bookerName ?? ''),
+                    'passengers' => $passengers->map(fn ($passenger) => [
+                        'name' => (string) ($passenger->HoTen ?? ''),
+                        'seat' => $passenger->SoGhe ?: null,
+                    ])->values()->all(),
+                    'itinerary' => $itinerary,
+                    'total_amount' => (float) $booking->TongTien,
+                    'currency' => $booking->TienTe ?: 'VND',
+                    'payment_status' => 'DaThanhToan',
+                    'booking_status' => 'DaXacNhan',
+                    'confirmation_scope' => 'DVMB_INTERNAL_ONLY',
+                    'airline_ticket_issued' => false,
+                    'airline_seat_held' => false,
+                ];
+
+                $canonical = json_encode(
+                    $data,
+                    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
+                );
+                $appKey = (string) config('app.key');
+                if ($appKey === '') {
+                    throw new \RuntimeException('Thiếu APP_KEY để ký dữ liệu QR.');
+                }
+                $signature = hash_hmac('sha256', $canonical, $appKey);
+                $qrPayload = json_encode(
+                    [
+                        'data' => $data,
+                        'signature_algorithm' => 'HMAC-SHA256',
+                        'signature' => $signature,
+                    ],
+                    JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR
+                );
+
+                DB::table('QRXacNhanDatVe')->insert([
+                    'MaDatVe' => $id,
+                    'MaXacNhan' => $confirmationCode,
+                    'DuLieuQR' => $qrPayload,
+                    'MaNguoiDungAdmin' => $request->user()->MaNguoiDung ?? null,
+                    'NgayPhatHanh' => $issuedAt,
+                ]);
+
+                DB::table('DatVe')
+                    ->where('MaDatVe', $id)
+                    ->where('TrangThai', 'ChoXacNhan')
+                    ->update(['TrangThai' => 'DaXacNhan']);
+
+                return [
+                    'created' => true,
+                    'MaXacNhan' => $confirmationCode,
+                    'NgayPhatHanh' => $issuedAt->toIso8601String(),
+                ];
+            });
+
+            return response()->json([
+                'success' => true,
+                'created' => $result['created'],
+                'message' => $result['created']
+                    ? 'Đã phát hành QR xác nhận nội bộ DVMB Air và chuyển đơn sang DaXacNhan.'
+                    : 'Đơn đã có QR. Hệ thống giữ nguyên QR hiện có, không tạo bản trùng.',
+                'data' => [
+                    'MaDatVe' => $id,
+                    'MaXacNhan' => $result['MaXacNhan'],
+                    'NgayPhatHanh' => $result['NgayPhatHanh'],
+                ],
+            ]);
+        } catch (\RuntimeException $e) {
+            return response()->json([
+                'success' => false,
+                'message' => $e->getMessage(),
+            ], 422);
+        } catch (\Throwable $e) {
+            report($e);
+            return response()->json([
+                'success' => false,
+                'message' => 'Không thể phát hành QR xác nhận đặt vé lúc này.',
+            ], 500);
+        }
     }
 
     /**

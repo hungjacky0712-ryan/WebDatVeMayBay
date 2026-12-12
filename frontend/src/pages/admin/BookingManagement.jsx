@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { QRCodeSVG } from "qrcode.react";
 import "./BookingManagement.css";
 
 const API_BASE = (
@@ -214,6 +215,47 @@ export default function BookingManagement() {
       setDetailError(err.message || "Không thể hủy đơn.");
     } finally {
       setCancellingBookingId(null);
+    }
+  };
+
+  const issueBookingQr = async (booking) => {
+    const confirmed = window.confirm(
+      "Phát hành một QR xác nhận đặt chỗ nội bộ DVMB Air cho toàn bộ đơn này?\n\nQR chỉ xác nhận quy trình nội bộ, không phải vé điện tử của hãng hàng không và không xác nhận hãng đã giữ chỗ."
+    );
+
+    if (!confirmed) return;
+
+    setIssuingBookingId(booking.MaDatVe);
+    setDetailError("");
+    setIssueNotice("");
+
+    try {
+      const response = await fetch(
+        `${API_BASE}/api/datve/${booking.MaDatVe}/issue-qr`,
+        {
+          method: "POST",
+          headers: {
+            ...getHeaders(),
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({}),
+        }
+      );
+      const result = await response.json().catch(() => ({}));
+
+      if (!response.ok || !result.success) {
+        throw new Error(
+          result.message || `Không thể phát hành QR (${response.status}).`
+        );
+      }
+
+      setIssueNotice(result.message || "Đã xử lý QR xác nhận nội bộ.");
+      await openBookingDetail(booking.MaDatVe);
+      await loadBookings();
+    } catch (err) {
+      setDetailError(err.message || "Không thể phát hành QR xác nhận nội bộ.");
+    } finally {
+      setIssuingBookingId(null);
     }
   };
 
@@ -648,6 +690,57 @@ export default function BookingManagement() {
                       </button>
                     </section>
                   )}
+
+                {selectedBooking.booking.NguonDatVe === "DVMB_NOI_BO" && (
+                  <section className="booking-qr-section">
+                    <h3>QR xác nhận đặt chỗ nội bộ DVMB Air</h3>
+                    <p>
+                      QR gắn với toàn bộ đơn đặt vé. Đây là xác nhận nội bộ sau thanh toán,
+                      không phải vé điện tử của hãng hàng không và không chứng minh hãng đã giữ chỗ.
+                    </p>
+
+                    {selectedBooking.qr_confirmation?.DuLieuQR ? (
+                      <div className="booking-qr-issued">
+                        <QRCodeSVG
+                          value={selectedBooking.qr_confirmation.DuLieuQR}
+                          size={320}
+                          level="L"
+                          includeMargin
+                        />
+                        <div>
+                          <strong>Đã phát hành QR</strong>
+                          <span>Mã xác nhận: {selectedBooking.qr_confirmation.MaXacNhan}</span>
+                          <span>Ngày phát hành: {formatDate(selectedBooking.qr_confirmation.NgayPhatHanh)}</span>
+                          <span>Trạng thái đơn: {selectedBooking.booking.TrangThai}</span>
+                        </div>
+                      </div>
+                    ) : (
+                      <>
+                        {selectedBooking.payments?.some(
+                          (payment) => payment.TrangThai === "DaThanhToan"
+                        ) ? (
+                          <button
+                            type="button"
+                            className="booking-qr-button"
+                            disabled={
+                              issuingBookingId === selectedBooking.booking.MaDatVe ||
+                              !["ChoXacNhan", "DaXacNhan"].includes(selectedBooking.booking.TrangThai)
+                            }
+                            onClick={() => issueBookingQr(selectedBooking.booking)}
+                          >
+                            {issuingBookingId === selectedBooking.booking.MaDatVe
+                              ? "Đang phát hành QR..."
+                              : "Phát hành QR xác nhận"}
+                          </button>
+                        ) : (
+                          <p className="booking-qr-pending">
+                            Chưa thể phát hành: đơn cần có thanh toán ở trạng thái DaThanhToan.
+                          </p>
+                        )}
+                      </>
+                    )}
+                  </section>
+                )}
 
                 {selectedBooking.booking.NguonDatVe === "Duffel" &&
                   selectedBooking.booking.MaOrderDuffel &&

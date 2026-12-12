@@ -755,3 +755,71 @@
   cursor: not-allowed;
   opacity: 0.6;
 }
+
+
+/* INTERNAL DVMB BOOKING CONFIRMATION QR */
+.booking-qr-section {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 22px;
+  padding: 19px;
+  border: 1px solid #cfe1f5;
+  border-radius: 12px;
+  background: #f5f9ff;
+}
+
+.booking-qr-section h3 {
+  margin: 0;
+  color: #174a80;
+}
+
+.booking-qr-section > p,
+.booking-qr-pending {
+  margin: 0;
+  color: #52657c;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.booking-qr-issued {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 20px;
+  padding: 14px;
+  border: 1px solid #e0eaf5;
+  border-radius: 10px;
+  background: #fff;
+}
+
+.booking-qr-issued > div {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  color: #52657c;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.booking-qr-issued strong {
+  color: #17633a;
+  font-size: 15px;
+}
+
+.booking-qr-button {
+  min-height: 42px;
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 8px;
+  color: #fff;
+  background: #0874c9;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.booking-qr-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
