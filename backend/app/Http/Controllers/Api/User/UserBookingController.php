@@ -286,7 +286,7 @@ class UserBookingController extends Controller
 
         $validator = Validator::make($request->all(), [
             'offer_id' => 'required|string|max:255',
-            'snapshot_token' => 'required|string|max:12000',
+            'snapshot_token' => 'required|string|max:20000',
             'passengers' => 'required|array|min:1|max:9',
             'passenger_count' => 'required|integer|min:1|max:9',
             'confirm_duffel_names' => 'required|accepted',
