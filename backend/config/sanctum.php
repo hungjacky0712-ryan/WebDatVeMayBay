@@ -37,7 +37,9 @@ return [
     |
     */
 
-    'guard' => ['web'],
+    // DVMB Air xác thực API bằng Personal Access Token trong Bearer header.
+    // Không dùng web-session guard với model User mặc định.
+    'guard' => [],
 
     /*
     |--------------------------------------------------------------------------
