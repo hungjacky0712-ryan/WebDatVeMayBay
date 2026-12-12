@@ -12,6 +12,7 @@ import CustomerLogin from "./pages/CustomerLogin";
 import CustomerRegister from "./pages/CustomerRegister";
 import AdminLogin from "./pages/admin/AdminLogin";
 import AdminDashboard from "./pages/admin/AdminDashboard";
+import AdminRevenueStatistics from "./pages/admin/AdminRevenueStatistics";
 import BookingManagement from "./pages/admin/BookingManagement";
 import CustomerManagement from "./pages/admin/CustomerManagement";
 import SepayPaymentReview from "./pages/admin/SepayPaymentReview";
@@ -86,6 +87,14 @@ function App() {
           element={
             <ProtectedAdminRoute>
               <AdminDashboard />
+            </ProtectedAdminRoute>
+          }
+        />
+        <Route
+          path="/admin/revenue-statistics"
+          element={
+            <ProtectedAdminRoute>
+              <AdminRevenueStatistics />
             </ProtectedAdminRoute>
           }
         />

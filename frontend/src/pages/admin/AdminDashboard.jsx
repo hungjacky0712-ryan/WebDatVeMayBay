@@ -58,6 +58,13 @@ function AdminDashboard() {
 
   const menuItems = [
     {
+      title: "Thống kê doanh thu",
+      description: "Theo dõi doanh thu thực thu, giá trị đơn đặt vé và giao dịch thanh toán.",
+      icon: "📊",
+      color: "blue",
+      path: "/admin/revenue-statistics",
+    },
+    {
       title: "Quản lý đặt vé",
       description: "Theo dõi danh sách đơn đặt vé, khách hàng và hành trình.",
       icon: "🎫",
